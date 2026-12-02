@@ -1,3 +1,48 @@
 # Night Country World
 
-A framework for a persistent, multi-agent world simulation.
+A runnable, local-first M0/M1 vertical slice for a persistent multi-agent world. It combines the plan's authoritative world state, rule-checked actions, append-only events/outbox, deterministic ASCII projection, and persisted wake scheduler with a small browser console and GLM-powered participant turns.
+
+The runtime follows KohakuTerrarium's separation of concerns: each participant has its own persona and model-driven turn runner; the world engine owns topology, state, permissions, and action outcomes and does not call an LLM itself.
+
+## Run it
+
+Requirements: Python 3.10+ (standard library only).
+
+```bash
+export GLM_API_KEY="paste-your-GLM-Coding-Plan-key-here"
+export GLM_BASE_URL="https://open.bigmodel.cn/api/coding/paas/v4"
+export GLM_MODEL="glm-5.4"
+python3 -m nightcountry_core --host 127.0.0.1 --port 8000
+```
+
+Open <http://127.0.0.1:8000>. The world demo also runs without an API key; GLM agent turns remain disabled until `GLM_API_KEY` is present in the server process environment. The key is never sent to the browser, written to the database, or included in logs. The database defaults to `data/night_country.sqlite3` and is ignored by Git; use `--db path/to/world.sqlite3` to choose another local file.
+
+The server binds to loopback by default. Keep it local; this first version does not provide user authentication or production deployment controls.
+
+## Try the vertical slice
+
+- Choose Rhea or Mara to change the participant observation.
+- Use the directional controls to propose one-step movement; the world rules reject walls, non-adjacent moves, and stale revisions.
+- Ask an agent to inspect the station, take the mug, or travel to the lower archives. Its observation is visibility-filtered, and every proposed action is validated by the engine before it changes state.
+- Inspect the deterministic ASCII view, inventory, event timeline, world revision, and the persisted next wake.
+- Use **Queue both agents now** followed by **Run due wakes** to process at most two persisted participant wakes in one explicit step. No background loop runs model calls; successes are completed, failures are recorded as terminal jobs, and each agent has at most one active lease.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The local suite uses only the Python standard library and includes transaction, visibility, persistence, scheduling, HTTP, and GLM request-shape coverage. If `GLM_API_KEY` is set in the test process, the suite also makes one real request to the configured GLM endpoint using `glm-5.4`; it skips that live check otherwise. Provide credentials via the environment, never in test files or command output.
+
+## First-version boundaries
+
+SQLite is the authoritative store for this single local world; accepted actions increment a revision and atomically append a world event plus outbox row. The delivered slice includes places and portals, participants, item containers/inventories, MOVE/TRAVERSE/EXAMINE/TAKE/DROP/PUT/OPEN/CLOSE/USE/WAIT rules, role-filtered observation, and durable wake scheduling. It intentionally does not claim the plan's later GraphRAG, plugin sandbox, research, multi-user API, full builder, or production operations milestones. The outbox is recorded transactionally but this prototype does not yet run a distributed event dispatcher.
+
+GLM configuration is environment-based:
+
+| Variable | Default |
+|---|---|
+| `GLM_API_KEY` | unset (agent turns disabled) |
+| `GLM_BASE_URL` | `https://open.bigmodel.cn/api/coding/paas/v4` |
+| `GLM_MODEL` | `glm-5.4` |
