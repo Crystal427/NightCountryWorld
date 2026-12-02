@@ -44,6 +44,8 @@ function renderState(state) {
     agentSelect.append(option);
   }
   if (options.some((agent) => agent.agent_id === previous)) agentSelect.value = previous;
+  const selectedAgent = options.find((agent) => agent.agent_id === previous);
+  document.querySelector('#turn-input').placeholder = `Ask ${selectedAgent?.name || 'the agent'} to check the supply chest…`;
 
   const inventory = document.querySelector('#inventory-list');
   inventory.replaceChildren();
@@ -192,7 +194,9 @@ document.querySelector('#run-due-wakes').addEventListener('click', async (event)
       body: JSON.stringify({ limit: 2 }),
     });
     status.textContent = result.results.length
-      ? result.results.map((item) => `${item.agent_id}: ${item.state}${item.failure_code ? ` (${item.failure_code})` : ''}`).join(' · ')
+      ? result.results.map((item) => item.state === 'SUCCEEDED'
+        ? `${item.agent_id}: turn completed · action ${item.accepted ? 'accepted' : 'rejected'} — ${item.outcome}`
+        : `${item.agent_id}: ${item.state}${item.failure_code ? ` (${item.failure_code})` : ''}`).join(' · ')
       : 'No due wakes. Queue both agents or wait until a scheduled wake is due.';
     await refresh();
   } catch (error) {

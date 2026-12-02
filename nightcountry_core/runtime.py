@@ -189,6 +189,7 @@ class AgentRuntime:
                     "schedule_id": job.schedule_id,
                     "state": completed.state,
                     "speech": result["speech"],
+                    "accepted": result["accepted"],
                     "outcome": result["outcome"],
                 }
             )

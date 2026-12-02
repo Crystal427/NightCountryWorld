@@ -25,6 +25,11 @@ class FailingClient(StubClient):
         raise RuntimeError("provider unavailable")
 
 
+class RejectingClient(StubClient):
+    def generate_json(self, *, system_prompt: str, user_prompt: str) -> dict[str, object]:
+        return {"speech": "I should wait.", "action": {"type": "MOVE", "x": 99, "y": 99}}
+
+
 class AgentRuntimeTests(unittest.TestCase):
     def test_turn_uses_observation_logs_event_and_persists_wake(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -68,6 +73,8 @@ class AgentRuntimeTests(unittest.TestCase):
             self.assertEqual(2, result["claimed"])
             self.assertEqual({"rhea", "mara"}, {item["agent_id"] for item in result["results"]})
             self.assertTrue(all(item["state"] == "SUCCEEDED" for item in result["results"]))
+            self.assertTrue(all(item["accepted"] is True for item in result["results"]))
+            self.assertTrue(all(isinstance(item["outcome"], str) and item["outcome"] for item in result["results"]))
             self.assertTrue(
                 all(
                     saved.state == "SUCCEEDED"
@@ -76,6 +83,24 @@ class AgentRuntimeTests(unittest.TestCase):
                     if saved.schedule_id == queued_job["schedule_id"]
                 )
             )
+            engine.close()
+            scheduler.close()
+
+    def test_rejected_world_action_is_reported_on_completed_wake(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "world.sqlite3"
+            engine = WorldEngine(path)
+            engine.seed_demo()
+            scheduler = SQLiteScheduler(path)
+            runtime = AgentRuntime(engine, RejectingClient(), scheduler)
+            runtime.queue_demo_wakes()
+
+            result = runtime.run_due_wakes(limit=1)
+            completed_turn = result["results"][0]
+
+            self.assertEqual("SUCCEEDED", completed_turn["state"])
+            self.assertIs(completed_turn["accepted"], False)
+            self.assertTrue(completed_turn["outcome"])
             engine.close()
             scheduler.close()
 
