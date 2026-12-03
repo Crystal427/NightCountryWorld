@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -51,6 +52,74 @@ class WorldEngineTests(unittest.TestCase):
         self.assertNotIn("sealed_note", str(self.engine.world_state("rhea")["events"]))
         self.assertIn("sealed_note", str(self.engine.world_state("keeper")["events"]))
 
+    def test_event_cursor_scans_hidden_rows_without_skipping_visible_events(
+        self,
+    ) -> None:
+        hidden = self.engine.apply_action(
+            actor_id="keeper",
+            action={"type": "TAKE", "item_id": "sealed_note", "quantity": 1},
+            expected_version=0,
+            idempotency_key="cursor-hidden-event",
+        )
+        public = self.engine.apply_action(
+            actor_id="rhea",
+            action={"type": "MOVE", "x": 3, "y": 2},
+            expected_version=1,
+            idempotency_key="cursor-visible-event",
+        )
+
+        page = self.engine.events_after("rhea", 0, limit=1)
+
+        self.assertEqual(
+            [public["event_id"]], [event["event_id"] for event in page["events"]]
+        )
+        self.assertNotIn(hidden["event_id"], str(page["events"]))
+        self.assertEqual(public["event_seq"], page["next_cursor"])
+        self.assertFalse(page["has_more"])
+
+    def test_memory_is_source_linked_budgeted_and_owner_filtered(self) -> None:
+        event = self.engine.record_agent_turn(
+            agent_id="rhea",
+            speech="The archives are quiet.",
+            proposed_action={"type": "WAIT"},
+            accepted=True,
+            outcome="waited",
+            idempotency_key="memory-source-turn",
+        )
+        self.engine.store_memory(
+            owner_id="rhea",
+            text="The archives are quiet.",
+            layer="EPISODIC",
+            idempotency_key="memory-episode",
+            source_event_id=str(event["event_id"]),
+        )
+
+        rhea = self.engine.recall_memory("rhea", "archives", token_budget=20)
+        mara = self.engine.recall_memory("mara", "archives", token_budget=20)
+        reflection = self.engine.reflect_memory("rhea", int(event["event_seq"]))
+
+        self.assertEqual(event["event_id"], rhea["items"][0]["source_event_id"])
+        self.assertEqual([], mara["items"])
+        self.assertLessEqual(rhea["context_manifest"]["tokens_estimated"], 20)
+        self.assertEqual("REFLECTION", reflection["layer"])
+
+    def test_facing_and_social_body_state_are_viewer_filtered(self) -> None:
+        self.engine.apply_action(
+            actor_id="rhea",
+            action={"type": "FACE", "direction": "west"},
+            expected_version=0,
+            idempotency_key="face-west",
+        )
+        state = self.engine.world_state("rhea")
+        agents = {agent["agent_id"]: agent for agent in state["agents"]}
+
+        self.assertEqual("WEST", agents["rhea"]["facing"])
+        self.assertEqual("NEUTRAL", agents["rhea"]["emotion"]["state"])
+        self.assertEqual(100, agents["rhea"]["body"]["energy"])
+        self.assertTrue(agents["rhea"]["relationships"])
+        self.assertNotIn("body", agents["mara"])
+        self.assertEqual("PRIVATE", agents["mara"]["social_summary"]["visibility"])
+
     def test_action_is_atomic_versioned_and_idempotent(self) -> None:
         action = {"type": "MOVE", "x": 3, "y": 2}
         result = self.engine.apply_action(
@@ -68,6 +137,7 @@ class WorldEngineTests(unittest.TestCase):
 
         self.assertEqual(result["event_id"], replay["event_id"])
         self.assertEqual(1, self.engine.world_state("rhea")["world"]["version"])
+
         with self.assertRaises(ActionRejected):
             self.engine.apply_action(
                 actor_id="rhea",
@@ -83,6 +153,45 @@ class WorldEngineTests(unittest.TestCase):
                 idempotency_key="stale-action",
             )
         self.assertEqual(1, self.engine.world_state("rhea")["world"]["version"])
+
+    def test_timed_action_interrupt_timeout_resume_and_single_completion(self):
+        self.act({"type": "READ", "duration_seconds": 600})
+        self.engine.append_conversation_message(
+            owner_id="rhea",
+            viewer_id="rhea",
+            sender_id="user",
+            text="What are you reading?",
+            idempotency_key="interrupt",
+        )
+
+        def activity():
+            return next(
+                a
+                for a in self.engine.world_state("rhea")["agents"]
+                if a["agent_id"] == "rhea"
+            )["active_action"]
+
+        paused = activity()
+        self.assertEqual("INTERRUPTED", paused["status"])
+        self.engine.close()
+        self.engine = WorldEngine(self.database_path)
+        self.assertEqual(paused, activity())
+        resume = datetime.fromisoformat(paused["resume_at"])
+        self.engine.reconcile_activities(resume + timedelta(seconds=1))
+        self.assertEqual("RUNNING", activity()["status"])
+        self.engine.reconcile_activities(resume + timedelta(minutes=11))
+        self.engine.reconcile_activities(resume + timedelta(minutes=12))
+        self.assertIsNone(activity())
+        self.assertEqual(
+            1,
+            len(
+                [
+                    e
+                    for e in self.engine.events_after("rhea")["events"]
+                    if e["kind"] == "ACTIVITY_COMPLETED"
+                ]
+            ),
+        )
 
     def test_invalid_move_has_no_world_or_event_side_effect(self) -> None:
         with self.assertRaises(ActionRejected):

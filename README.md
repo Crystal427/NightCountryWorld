@@ -1,6 +1,6 @@
 # Night Country World
 
-A runnable, local-first M0/M1 vertical slice for a persistent multi-agent world. It combines the plan's authoritative world state, rule-checked actions, append-only events/outbox, deterministic ASCII projection, and persisted wake scheduler with a small browser console and GLM-powered participant turns.
+A runnable, local-first M0–M3 backend for a persistent multi-agent world. It combines the plan's authoritative world state, rule-checked actions, append-only events/outbox, deterministic ASCII projection, and persisted wake scheduler with a small browser console and GLM-powered participant turns.
 
 The runtime follows KohakuTerrarium's separation of concerns: each participant has its own persona and model-driven turn runner; the world engine owns topology, state, permissions, and action outcomes and does not call an LLM itself.
 
@@ -25,7 +25,16 @@ The server binds to loopback by default. Keep it local; this first version does 
 - Use the directional controls to propose one-step movement; the world rules reject walls, non-adjacent moves, and stale revisions.
 - Ask an agent to inspect the station, take the mug, or travel to the lower archives. Its observation is visibility-filtered, and every proposed action is validated by the engine before it changes state.
 - Inspect the deterministic ASCII view, inventory, event timeline, world revision, and the persisted next wake.
-- Use **Queue both agents now** followed by **Run due wakes** to process at most two persisted participant wakes in one explicit step. No background loop runs model calls; successes are completed, failures are recorded as terminal jobs, and each agent has at most one active lease.
+- Use **Queue both agents now** followed by **Run due wakes** to process at most two persisted participant wakes in one explicit step. Background model calls are off unless explicitly started with a finite budget; successes are completed, failures are recorded as terminal jobs, and each agent has at most one active lease.
+
+## Autonomous simulation and memory
+
+The [backend API guide](docs/backend-api.md) covers budgeted start/pause/step, viewer-filtered SSE, timed actions, speech, reviewed place growth, layered memory and linked Markdown notebooks. The server starts paused. With the local server running, opt in to **one** autonomous turn:
+
+```bash
+curl -s -H 'Content-Type: application/json' -d '{"model_call_budget":1}' http://127.0.0.1:8000/api/simulation/start
+curl -s 'http://127.0.0.1:8000/api/state?viewer=rhea'
+```
 
 ## Tests
 
@@ -33,7 +42,7 @@ The server binds to loopback by default. Keep it local; this first version does 
 python3 -m unittest discover -s tests -v
 ```
 
-The local suite uses only the Python standard library and includes transaction, visibility, persistence, scheduling, HTTP, and GLM request-shape coverage. If `GLM_API_KEY` is set in the test process, the suite also makes one real request to the configured GLM endpoint using `glm-5.4`; it skips that live check otherwise. Provide credentials via the environment, never in test files or command output.
+The local suite uses only the Python standard library and includes transaction, visibility, persistence, scheduling, HTTP, and GLM request-shape coverage. If `GLM_API_KEY` is set in the test process, the suite also makes one real request to the configured GLM endpoint using `glm-5.4`; it skips that live check otherwise. Set `NIGHT_COUNTRY_LIVE_M23=1` as well to exercise a real HTTP conversation and a one-call autonomous run (two additional model calls). Provide credentials via the environment, never in test files or command output.
 
 ## First-version boundaries
 
