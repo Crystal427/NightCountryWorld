@@ -78,6 +78,17 @@ class CommonsDaemonTests(unittest.TestCase):
                             observation["compaction_summary"]["goal"],
                             "Light our meeting place.",
                         )
+                        self.assertEqual(
+                            {"name": "Lamplighters", "role": "maker"},
+                            observation["compaction_summary"]["progress"][-1][
+                                "arguments"
+                            ],
+                        )
+                        recent = engine.session_projection(actor)["recent_turns"][-1]
+                        self.assertIs(recent["arguments"]["lit"], True)
+                        self.assertEqual(
+                            recent["arguments"]["target_id"], lamp["entity_id"]
+                        )
                         self.assertIn("Lamplighters", prompt)
                         self.assertIn(lamp["entity_id"], prompt)
                         self.assertEqual(

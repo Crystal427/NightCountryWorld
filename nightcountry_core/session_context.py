@@ -35,6 +35,7 @@ def fold(previous, turns):
                 {
                     "event": t["event"],
                     "action": t["action"],
+                    "arguments": t.get("arguments", {}),
                     "accepted": t["accepted"],
                     "outcome": t["outcome"][:140],
                     "said": t["speech"][:100],

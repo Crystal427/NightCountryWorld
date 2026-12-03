@@ -15,6 +15,19 @@ from .session_context import WAKE_REQUEST
 from .allocation import allocation
 
 
+COMMUNITY_ACTIONS = SOCIAL_FIELDS | FIXTURE_FIELDS
+BASIC_ARGUMENTS = {"text", "direction", "x", "y", "quantity", "duration_seconds",
+                   "item_id", "target_id", "portal_id", "container_id"}
+
+
+def session_arguments(proposal):
+    kind = str(proposal.get("type", "")).strip().upper()
+    fields = COMMUNITY_ACTIONS[kind].split() if kind in COMMUNITY_ACTIONS else BASIC_ARGUMENTS
+    return {key: value[:240] if isinstance(value, str) else value
+            for key, value in proposal.items()
+            if key in fields and type(value) in (str, int, bool)}
+
+
 class CircuitPaused(ActionRejected):
     """Admission closed before a model attempt was reserved."""
 
@@ -80,7 +93,7 @@ class AgentRuntime:
             "DROP (item_id), PUT (item_id, container_id), OPEN/CLOSE (target_id), EXAMINE "
             "(target_id), USE (item_id), SPEAK (text, optional target_id of another visible agent), "
             "READ/REST (duration_seconds: 1..3600), WAIT, or a community action: "
-            + "; ".join(f"{kind}({fields})" for kind, fields in (SOCIAL_FIELDS | FIXTURE_FIELDS).items())
+            + "; ".join(f"{kind}({fields})" for kind, fields in COMMUNITY_ACTIONS.items())
             + ". Read the local SOCIETY and PLACE EFFECTS sections. You may organize around your own goals. "
             "Use numeric group_id/plan_id/notice_id from observations. Pledge only your own role. "
             "Notice category: notice or rumor; stance: support or doubt. Notices, rumors and signs are authored "
@@ -230,9 +243,7 @@ class AgentRuntime:
         self.engine.append_session_turn(agent_id, turn_id, {
             "event": turn_event["event_id"], "request": user_input[:240], "goal": goal[:180],
             "action": str(proposal.get("type", "WAIT"))[:24], "speech": speech[:240],
-            "arguments": {k: v[:240] if isinstance(v, str) else v for k,v in proposal.items()
-                          if k in {"text","direction","x","y","quantity","duration_seconds","item_id",
-                                   "target_id","portal_id","container_id"} and type(v) in (str,int)},
+            "arguments": session_arguments(proposal),
             "accepted": accepted, "outcome": outcome[:200], "state": manifest.get("observed_state", {}),
             **{k: completion[k].strip()[:140] for k in ("takeaway", "next_step")
                if isinstance(completion.get(k), str) and completion[k].strip()},
