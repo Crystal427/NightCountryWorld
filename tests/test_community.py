@@ -117,6 +117,8 @@ class CommunityTests(unittest.TestCase):
                 self.act("rhea", "ASSESS_TIE", target_id=target, stance="support")
 
     def test_fixture_lifecycle_affects_projection_supplies_and_outbox(self):
+        # Some supported Python builds link a SQLite without JSON1.
+        self.engine._db.create_function("json_extract", -1, None)
         self.act(
             "rhea",
             "WRITE_SIGN",

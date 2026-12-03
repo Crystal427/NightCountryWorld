@@ -891,8 +891,8 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
         self._db.execute(
             """INSERT INTO world_events
                (event_id, world_id, world_version, kind, actor_id, payload_json,
-                idempotency_key, fingerprint, visibility, summary, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                idempotency_key, fingerprint, visibility, summary, created_at, local_place_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 event_id,
                 world_id,
@@ -905,6 +905,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
                 visibility,
                 summary,
                 datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+                payload["from"]["place_id"] if visibility == "LOCAL" else None,
             ),
         )
         self._db.execute(
@@ -943,7 +944,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
                     if (
                         role == "MASTER"
                         or row["visibility"] == "PUBLIC"
-                        or (row["visibility"] == "LOCAL" and json.loads(row["payload_json"])["from"]["place_id"] == place)
+                        or (row["visibility"] == "LOCAL" and row["local_place_id"] == place)
                         or (
                             row["visibility"] == "OWNER_ONLY"
                             and row["actor_id"] == viewer_id
@@ -981,7 +982,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
             rows = self._db.execute(
                 """SELECT * FROM world_events WHERE world_id=?
                    AND (visibility='PUBLIC' OR (visibility='OWNER_ONLY' AND actor_id=?)
-                        OR (visibility='LOCAL' AND json_extract(payload_json,'$.from.place_id')=?))
+                        OR (visibility='LOCAL' AND local_place_id=?))
                    ORDER BY event_seq DESC LIMIT 30""",
                 (world_id, viewer_id, place),
             ).fetchall()
@@ -1481,6 +1482,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
                     idempotency_key TEXT NOT NULL,
                     fingerprint TEXT NOT NULL,
                     visibility TEXT NOT NULL,
+                    local_place_id TEXT,
                     summary TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     UNIQUE(world_id, idempotency_key),
@@ -1576,6 +1578,14 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
                 );
                 """
             )
+            with self._transaction():
+                if "local_place_id" not in {r["name"] for r in self._db.execute("PRAGMA table_info(world_events)")}:
+                    self._db.execute("ALTER TABLE world_events ADD COLUMN local_place_id TEXT")
+                    for row in self._db.execute("SELECT event_seq,payload_json FROM world_events WHERE visibility='LOCAL'"):
+                        self._db.execute(
+                            "UPDATE world_events SET local_place_id=? WHERE event_seq=?",
+                            (json.loads(row["payload_json"])["from"]["place_id"], row["event_seq"]),
+                        )
             agent_columns = {
                 str(row["name"])
                 for row in self._db.execute("PRAGMA table_info(agents)")

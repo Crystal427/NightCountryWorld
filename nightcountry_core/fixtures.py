@@ -59,12 +59,12 @@ class FixtureRules:
                 (wid, place, x, y),
             ).fetchone():
                 raise ActionRejected("that tile already holds an object")
-            used = self._db.execute(
-                """SELECT COUNT(*) FROM entities WHERE world_id=? AND place_id=? AND kind IN ('SIGN','LANTERN')
-                   AND visibility='PUBLIC' AND json_extract(state_json,'$.builder') IS NOT NULL""",
+            fixtures = self._db.execute(
+                """SELECT state_json FROM entities WHERE world_id=? AND place_id=? AND kind IN ('SIGN','LANTERN')
+                   AND visibility='PUBLIC'""",
                 (wid, place),
-            ).fetchone()[0]
-            if used >= PLACE_KITS:
+            )
+            if sum(bool(json.loads(row[0]).get("builder")) for row in fixtures) >= PLACE_KITS:
                 raise ActionRejected(
                     "no kits left; dismantle one of your fixtures first"
                 )
