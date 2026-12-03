@@ -137,7 +137,6 @@
       if(daemon&&(running||paused)){$('#daemon-min').value=s.min_rest_seconds;$('#daemon-max').value=s.max_rest_seconds;}
       $('#daemon-roster').replaceChildren(...agents.map(r=>record(`${r.agent_id} · ${r.allocation.tier}`,
         computeLine(r.allocation)+' · '+contextLine(r)+(r.next_wake_utc?` · ${r.wake_state.toLowerCase()} ${formatDate(r.next_wake_utc)}`:''))));
-      if(!identity)$('#daemon-feedback').textContent='Connect an operator session to control this loop.';
     }catch(e){if(epoch===daemonEpoch)$('#daemon-feedback').textContent=reason(e,'Resident loop');}
   }
   for(const button of daemonButtons)button.onclick=async()=>{
@@ -156,6 +155,7 @@
     let subject;
     try {subject=(await api('session')).subject;} catch {}
     identity=subject;
+    $('#daemon-access-hint').hidden=subject==='operator';
     if(!$('#page-ops').hidden)void loadDaemon();
     if(!$('#page-agents').hidden && owner.value)void residentContext(owner.value,notebookEpoch);
     $('#access-status').textContent = subject ? 'Control identity · '+subject : 'Control access · not connected';
