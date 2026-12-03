@@ -202,6 +202,14 @@ def create_server(
                     return self._json({"error": str(error)}, 404)
                 except ValueError:
                     return self._json({"error": "after_seq must be an integer"}, 400)
+            if parsed.path == "/api/simulation/status":
+                return self._json(self.world.simulation.overview())
+            if parsed.path == "/api/context":
+                try:
+                    owner = parse_qs(parsed.query).get("viewer", [self.world.default_viewer])[0]
+                    return self._json(self.world.simulation.agent_context(owner))
+                except ActionRejected as error:
+                    return self._json({"error": str(error)}, 404)
             if parsed.path == "/api/scheduler":
                 return self._json({"wakes": runtime.scheduled_wakes()})
             if parsed.path.startswith("/api/conversations/"):
@@ -320,7 +328,7 @@ def create_server(
                         {"simulation": simulation.start(body.get("model_call_budget"))}
                     )
                 if parsed.path == "/api/simulation/pause":
-                    return self._json({"simulation": simulation.pause()})
+                    return self._json({"simulation": simulation.pause(bounded_only=True)})
                 if parsed.path == "/api/simulation/step":
                     if simulation.state()["status"] == "RUNNING":
                         return self._json(
@@ -538,6 +546,8 @@ def create_server(
         | {name.lower() for name in trusted_hosts}
     )
     server.worlds = worlds
+    for world in worlds.values():
+        world.simulation.recover()
     # Preserve the original single-world embedding interface.
     for service in ("engine", "scheduler", "creator", "runtime", "simulation", "ops"):
         setattr(server, service, getattr(station, service))

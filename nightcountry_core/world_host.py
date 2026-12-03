@@ -34,6 +34,10 @@ class WorldHost:
             self.engine.close()
             raise ValueError("World save has no visible participants.")
         self.default_viewer = people[0]
+        defaults = ({a["agent_id"]: a.get("importance", "supporting") for a in read_pack("agents.json")}
+                    if key == "lanternflower" else {"rhea": "core"})
+        for owner in people:
+            self.engine.set_importance(owner, defaults.get(owner, "supporting"), only_missing=True)
         if key == "lanternflower" and pack["opening"]["default_viewer"] not in people:
             self.engine.close()
             raise ValueError("Lanternflower path belongs to a different save.")

@@ -25,11 +25,11 @@ The unauthenticated server accepts loopback binds only (`127.0.0.1`, `localhost`
 - Use the directional controls to propose one-step movement; the world rules reject walls, non-adjacent moves, and stale revisions.
 - Ask an agent to inspect the station, take the mug, or travel to the lower archives. Its observation is visibility-filtered, and every proposed action is validated by the engine before it changes state.
 - Inspect the deterministic ASCII view, inventory, event timeline, world revision, and the persisted next wake.
-- Use **Queue both agents now** followed by **Run due wakes** to process at most two persisted participant wakes in one explicit step. Background model calls are off unless explicitly started with a finite budget; successes are completed, failures are recorded as terminal jobs, and each agent has at most one active lease.
+- Use a manual step for up to two wakes, a bounded run for a fixed budget, or **Evolver & Ops → Start persistent loop** for recurring calls until stopped. New saves do not spend automatically.
 
 ## Autonomous simulation and memory
 
-The [backend API guide](docs/backend-api.md) covers budgeted start/pause/step, viewer-filtered SSE, timed actions, speech, reviewed place growth, layered memory and linked Markdown notebooks. The server starts paused. With the local server running, opt in to **one** autonomous turn:
+The [backend API guide](docs/backend-api.md) covers runtime controls, viewer-filtered SSE, timed actions, speech, reviewed place growth, layered memory and linked Markdown notebooks. With the local server running, opt in to **one** bounded autonomous turn:
 
 ```bash
 curl -s -H 'Content-Type: application/json' -d '{"model_call_budget":1}' http://127.0.0.1:8000/api/simulation/start
@@ -37,6 +37,14 @@ curl -s 'http://127.0.0.1:8000/api/state?viewer=rhea'
 ```
 
 ## Tests
+
+### Keeping a world alive
+
+With a model configured, pair an operator session in **Evolver & Ops**, choose rest bounds, and start the resident loop. It persists across browser closes and server restarts. Pause preserves the run and its due times; stop ends it. Either lets one already-admitted turn finish. The operator circuit still overrides the loop. With the circuit closed to model calls or a missing key, recovery stays paused.
+
+Each resident has a compute tier. Core residents wake sooner and have more context than background residents; all located participants keep their own turn history. **Agents & Layered Memory → Session context** shows the allocation, last prompt estimate and compaction status. A paired resident or operator can inspect the private checkpoint and compact older turns without a model call. See the [daemon API](docs/backend-api.md#persistent-resident-loop).
+
+For one real daemon turn on a disposable compacted save, supply `GLM_API_KEY` in the environment and run `NIGHT_COUNTRY_LIVE_DAEMON=1 python3 -m unittest discover -s tests -p test_resident_loop_live.py -v`. No real world save or long-running loop is left behind.
 
 The [tool, research and evolution API guide](docs/control-api.md) documents optional scoped tools, cited research, disabled-by-default plugins, reviewed per-agent routine canaries, metrics, and snapshot recovery. These operator features are backend-only. Set `NIGHT_COUNTRY_LIVE_M46=1` with your existing GLM configuration to include the four-call tool planning, evidence synthesis, candidate generation and canary turn test.
 

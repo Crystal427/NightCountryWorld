@@ -281,7 +281,7 @@ class MemoryRules:
             return dict(row) if row else None
 
     def checkpoint_decision(
-        self, key, agent_id, version, completion, manifest, started_at
+        self, key, agent_id, version, completion, manifest, started_at, *, inputs=None
     ):
         # Persist model output BEFORE applying any world effect. A reclaimed wake
         # replays this decision with the same action key and observation revision.
@@ -298,6 +298,10 @@ class MemoryRules:
                     started_at,
                 ),
             )
+            if inputs is not None:
+                self._db.execute(
+                    "INSERT OR IGNORE INTO session_inputs VALUES (?,?,?,?)", (key, *inputs)
+                )
             return self.cognition_checkpoint(key)
 
     def latest_context(self, viewer_id):

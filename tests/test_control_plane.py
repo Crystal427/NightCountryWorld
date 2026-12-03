@@ -173,6 +173,29 @@ class ControlTests(ControlFixture):
         self.api("operator/circuit", {"paused": False}, self.admin)
         self.assertEqual(["SUCCEEDED","SUCCEEDED"],[j["state"] for j in runtime.run_due_wakes()["results"]])
 
+    def test_daemon_and_compaction_access(self):
+        for cmd, token, body in (
+            ("operator/daemon/start", None, {}),
+            ("operator/daemon/start", self.rhea, {}),
+            ("operator/daemon/start", self.admin, {"min_rest_seconds": 0}),
+            ("context/rhea/compact", self.mara, {}),
+        ):
+            with self.subTest(cmd=cmd), self.assertRaises(HTTPError):
+                self.api(cmd, body, token)
+        self.api("operator/daemon/importance", {"agent_id":"rhea","tier":"core"}, self.admin)
+        state = self.api("operator/daemon/start", {}, self.admin)["simulation"]
+        self.assertEqual("daemon", state["mode"])
+        self.assertIsNone(state["budget_remaining"])
+        self.assertEqual("STOPPED", self.api("operator/daemon/stop", {}, self.admin)["simulation"]["status"])
+        self.assertEqual("core", self.api("context/rhea/compact", {}, self.rhea)["allocation"]["tier"])
+        with self.assertRaises(HTTPError) as denied:
+            self.api("context/rhea", token=self.mara)
+        self.assertEqual(403, denied.exception.code)
+        with urlopen(f"http://127.0.0.1:{self.server.server_port}/api/context?viewer=rhea") as r:
+            public = json.load(r)
+        self.assertNotIn("summary", public)
+        self.assertNotIn("recent_turns", public)
+
     def test_notes_are_private_immutable_artifacts_not_host_paths(self):
         self.grant("notes.write", "artifacts.read")
         args = {"name": "research.md", "text": "A private note."}

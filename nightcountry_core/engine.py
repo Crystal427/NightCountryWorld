@@ -10,13 +10,14 @@ from uuid import uuid4
 
 from .ascii_space import ASCIISpaceCreator, EntityView, SpatialSnapshot, ViewerPolicy
 from .memory import MemoryRules
+from .session_context import SessionContext
 from .growth import GrowthRules
 from .conversation import ConversationRules
 from .activities import ActivityRules
 from .errors import ActionRejected, StaleWorld
 
 
-class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
+class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, ConversationRules):
     """SQLite-backed world authority; it validates actions and appends events."""
 
     def __init__(self, database_path: str | Path) -> None:
@@ -1488,6 +1489,18 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 CREATE TABLE IF NOT EXISTS cognition_runs (
                     run_key TEXT PRIMARY KEY, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
                     completion TEXT NOT NULL, manifest TEXT NOT NULL, started_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS agent_compute (agent_id TEXT PRIMARY KEY, tier TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS session_inputs (
+                    run_key TEXT PRIMARY KEY REFERENCES cognition_runs(run_key),
+                    request TEXT NOT NULL, system_prompt TEXT NOT NULL, user_prompt TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS session_turns (
+                    seq INTEGER PRIMARY KEY, agent_id TEXT NOT NULL,
+                    run_key TEXT NOT NULL UNIQUE REFERENCES cognition_runs(run_key), turn TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS session_by_agent ON session_turns(agent_id,seq);
+                CREATE TABLE IF NOT EXISTS context_checkpoints (
+                    agent_id TEXT NOT NULL, through_seq INTEGER NOT NULL, covered INTEGER NOT NULL,
+                    summary TEXT NOT NULL, tokens_before INTEGER NOT NULL, reason TEXT NOT NULL,
+                    PRIMARY KEY(agent_id,through_seq));
                 CREATE TABLE IF NOT EXISTS activities (
                     actor_id TEXT PRIMARY KEY, activity_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
                     status TEXT NOT NULL, duration INTEGER NOT NULL, elapsed REAL NOT NULL,

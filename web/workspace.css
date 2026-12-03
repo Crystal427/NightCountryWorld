@@ -1,3 +1,4 @@
+.runtime-card{margin-bottom:16px}.runtime-card .actions input{width:7em}.runtime-card h2{margin:0}
 :root{--rail:202px;--soft:#1b241f;--border:#303c32;--bright:#cedeb4}
 .skip{position:fixed;left:12px;top:-60px;z-index:10;background:var(--bright);padding:12px;color:#172018}.skip:focus{top:8px}
 .rail{position:fixed;inset:0 auto 0 0;z-index:5;width:var(--rail);background:#111914;border-right:1px solid var(--border);padding:25px 13px;display:flex;flex-direction:column}

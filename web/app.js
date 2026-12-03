@@ -326,11 +326,14 @@ function renderSimulation(simulation, clock) {
   const budget = Number(simulation.model_call_budget);
   const used = Number(simulation.model_calls_used || 0);
   const remaining = Number.isFinite(Number(simulation.budget_remaining)) ? Number(simulation.budget_remaining) : Math.max(0, budget - used);
-  $('#budget-status').textContent = `${String(simulation.status || (clock?.paused ? 'PAUSED' : 'RUNNING')).toLowerCase()} · ${remaining} of ${budget || 0} model calls remaining`;
+  const daemon = simulation.mode === 'daemon';
+  $('#budget-status').textContent = daemon
+    ? `Persistent loop · ${used} calls admitted · manage in Evolver & Ops`
+    : `${String(simulation.status || (clock?.paused ? 'PAUSED' : 'RUNNING')).toLowerCase()} · ${remaining} of ${budget || 0} model calls remaining`;
   $('#simulation-state').textContent = String(simulation.status || 'PAUSED').toUpperCase();
   const running = String(simulation.status || '').toUpperCase() === 'RUNNING';
-  $('#simulation-start').disabled = running;
-  $('#simulation-pause').disabled = !running;
+  $('#simulation-start').disabled = running || (daemon && simulation.status === 'PAUSED') || simulation.in_flight;
+  $('#simulation-pause').disabled = !running || daemon;
   $('#simulation-step').disabled = running;
   // Budget exhaustion and provider failures need not emit a visible world event.
   if (running && !runStatusTimer) {
