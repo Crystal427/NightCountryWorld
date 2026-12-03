@@ -11,6 +11,7 @@ const entityTracks = new Map();
 const speechTracks = new Map();
 const emotionTracks = new Map();
 const effects = new Map();
+const turnDrafts = new Map();
 
 let currentState = null;
 let mapRows = [];
@@ -600,6 +601,12 @@ async function submitTurn(event) {
   event.preventDefault();
   if (!currentState) return;
   const input = $('#turn-input');
+  const author = selectedId();
+  const submitted = input.value;
+  const acknowledgeSubmission = () => {
+    if (turnDrafts.get(author) === submitted) turnDrafts.delete(author);
+    if (agentSelect.value === author && input.value === submitted) input.value = '';
+  };
   const button = $('#turn-submit');
   const reply = $('#agent-reply');
   const messageMode = $('#conversation-mode').checked;
@@ -620,6 +627,7 @@ async function submitTurn(event) {
           idempotency_key: makeIdempotencyKey('ui-message'),
         }),
       });
+      acknowledgeSubmission();
       if (generation !== viewerGeneration) return;
       reply.textContent = `Message persisted · ${result.wake?.state || 'cognition wake scheduled'}${result.conversation_id ? `\nConversation ${result.conversation_id}` : ''}`;
       recordEffect(selectedId(), 'MESSAGE SENT', 'action');
@@ -628,6 +636,7 @@ async function submitTurn(event) {
         method: 'POST',
         body: JSON.stringify({ agent_id: selectedId(), input: input.value, idempotency_key: makeIdempotencyKey('ui-turn') }),
       });
+      acknowledgeSubmission();
       if (generation !== viewerGeneration) return;
       const outcome = result.accepted ? `World action: ${result.outcome}` : `No action accepted: ${result.outcome}`;
       reply.textContent = `${result.speech || 'The agent returned no speech.'}\n\n${outcome}`;
@@ -637,7 +646,6 @@ async function submitTurn(event) {
       recordEffect(selectedId(), result.accepted ? (kind === 'TAKE' ? 'PICKED UP ✦' : kind === 'MOVE' ? 'MOVED' : 'ACTION') : 'ACTION REJECTED', kind === 'TAKE' ? 'item' : 'action');
     }
     reply.hidden = false;
-    input.value = '';
     if (result.state) renderState(result.state);
     else await refresh();
   } catch (error) {
@@ -684,7 +692,7 @@ function switchViewer() {
     worldMap.textContent = 'Loading observation…';
     $('#agent-reply').textContent = '';
     $('#agent-reply').hidden = true;
-    $('#turn-input').value = '';
+    $('#turn-input').value = turnDrafts.get(agentSelect.value) || '';
     $('#wake-step-status').textContent = '';
     $('#memory-list').replaceChildren();
     $('#memory-status').textContent = 'Memory is context, not world state.';
@@ -700,6 +708,9 @@ function switchViewer() {
 }
 
 function setupWorldControls() {
+  $('#turn-input').addEventListener('input', event => {
+    turnDrafts.set(agentSelect.value || 'rhea', event.target.value);
+  });
   agentSelect.addEventListener('change', switchViewer);
   $('#inspector-toggle').addEventListener('click', event => {
     const body = $('#inspector-body');
