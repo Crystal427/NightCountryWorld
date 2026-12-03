@@ -69,6 +69,16 @@ def compile_context(
 
     x, y = observation["self"]["x"], observation["self"]["y"]
     observation["local_map"] = {"origin": [x, y], "terrain": [state["place"]["terrain"][y][x]]}
+    # A terrain-only window cannot identify exits. Reserve a small current-place
+    # index before history, prioritizing requested IDs and then nearby exits.
+    exits = [p for p in state.get("portals", []) if p["from_place_id"] == state["place"]["place_id"]]
+    observation["exits"] = []
+    for p in sorted(exits, key=lambda p: (p["portal_id"] not in request and p["to_place_id"] not in request,
+                                           abs(p["x"] - x) + abs(p["y"] - y))):
+        observation["exits"].append({k: p[k] for k in ("portal_id", "to_place_id", "x", "y", "is_open")})
+        if cost(compact(observation["exits"])) > budget // 10 or not fits():
+            observation["exits"].pop()
+            break
     if session:
         observation["compaction_summary"] = session["summary"]
         observation["recent_turns"] = session["recent_turns"]
