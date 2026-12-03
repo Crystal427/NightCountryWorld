@@ -98,7 +98,8 @@ class Evolution:
                     system_prompt=(
                         "Propose a candidate routine, not a release. Return exactly a JSON object with "
                         "style (balanced, observant or sociable) and wake_minutes (integer 5..30). "
-                        "Do not propose code, rules, permissions or arbitrary prompt text."
+                        "Choose a change from the current routine. Use the goal as a preference only "
+                        "within these allowed fields. Do not propose code, rules, permissions or arbitrary prompt text."
                     ),
                     user_prompt=encoded({"current": before, "untrusted_goal": goal}),
                 )
