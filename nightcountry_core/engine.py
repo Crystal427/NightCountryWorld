@@ -292,11 +292,6 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             objects = [self._entity_json(row) for row in entities]
             effects = place_effects(objects)
             ties = next((a["relationships"] for a in visible_agents if a["agent_id"] == viewer_id), [])
-            sections = (("SOCIETY", society), ("PLACE EFFECTS", effects), ("MY TIES", ties))
-            ascii_text = rendered.text + "".join(
-                f"\n\n[{title}]\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-                for title, data in sections
-            )
             places = [
                 {
                     "place_id": str(row["place_id"]),
@@ -333,6 +328,13 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                     ("night-country", role.upper()),
                 )
             ]
+            routes = {p["portal_id"]: p["to_place_id"] for p in portals
+                      if p["from_place_id"] == place["place_id"]}
+            sections = (("LOCAL EXITS", routes), ("SOCIETY", society), ("PLACE EFFECTS", effects), ("MY TIES", ties))
+            ascii_text = rendered.text + "".join(
+                f"\n\n[{title}]\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                for title, data in sections
+            )
             return {
                 "world": {
                     "world_id": str(world["world_id"]),
