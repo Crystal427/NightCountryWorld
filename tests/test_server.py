@@ -45,9 +45,10 @@ class ServerTests(unittest.TestCase):
         engine = self.server.engine
         with engine._lock, engine._db:
             engine._db.execute("UPDATE agents SET role='OBSERVER' WHERE agent_id IN ('rhea','mara')")
-            for number in range(7):
+            for number in range(8):
                 name = f"lantern_{number}"
-                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a","PUBLIC","")
+                visibility = "HIDDEN" if number == 7 else "PUBLIC"
+                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a",visibility,"")
                 engine._insert_agent(name,"PARTICIPANT","A town resident.")
         self.server.runtime.client = StubClient()
         self.api("simulation/start", {"model_call_budget": 1})

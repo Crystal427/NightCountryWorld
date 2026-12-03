@@ -352,7 +352,8 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 """SELECT a.agent_id FROM agents a JOIN entities e
                    ON e.world_id=a.world_id AND e.entity_id=a.agent_id
                    WHERE a.world_id='night-country' AND a.role='PARTICIPANT'
-                     AND e.place_id IS NOT NULL ORDER BY a.rowid"""
+                     AND e.place_id IS NOT NULL AND e.visibility NOT IN ('MASTER_ONLY','HIDDEN')
+                   ORDER BY a.rowid"""
             )]
 
     def agent_profile(self, agent_id: str) -> dict[str, str]:
