@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -21,6 +22,42 @@ class StubClient:
 
 
 class ServerTests(unittest.TestCase):
+    def test_server_rejects_non_loopback_binds_before_touching_storage(self):
+        target = Path(self.temp_dir.name) / "should-not-exist.db"
+        for host in ("0.0.0.0","::","192.0.2.1","untrusted.example",""):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError,"loopback"):
+                create_server(host=host,port=0,database_path=target)
+        self.assertFalse(target.exists())
+
+    def test_sse_write_timeout_is_set_before_headers_and_closes_stream(self):
+        from nightcountry_core.server import SSE_WRITE_TIMEOUT
+        handler = self.server.RequestHandlerClass.__new__(self.server.RequestHandlerClass)
+        handler.connection = Mock()
+        def stall(*_):
+            handler.connection.settimeout.assert_called_once_with(SSE_WRITE_TIMEOUT)
+            self.assertTrue(handler.close_connection)
+            raise TimeoutError("slow reader")
+        handler.send_response = stall
+        handler._event_stream("rhea",0)
+        self.assertLess(SSE_WRITE_TIMEOUT,30)
+
+    def test_start_queues_located_participants_from_custom_world(self):
+        engine = self.server.engine
+        with engine._lock, engine._db:
+            engine._db.execute("UPDATE agents SET role='OBSERVER' WHERE agent_id IN ('rhea','mara')")
+            for number in range(7):
+                name = f"lantern_{number}"
+                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a","PUBLIC","")
+                engine._insert_agent(name,"PARTICIPANT","A town resident.")
+        self.server.runtime.client = StubClient()
+        self.api("simulation/start", {"model_call_budget": 1})
+        deadline = time.monotonic()+3
+        while time.monotonic()<deadline and self.server.simulation.state()["status"]=="RUNNING":
+            time.sleep(.02)
+        jobs = self.server.scheduler.list_jobs()
+        self.assertEqual({f"lantern_{i}" for i in range(7)},{job.owner_id for job in jobs})
+        self.assertEqual(1,sum(job.state=="SUCCEEDED" for job in jobs))
+
     def test_replay_after_working_memory_rollover_keeps_newer_notes_and_long_outcome(self):
         class Speaker(StubClient):
             def generate_json(self, **kw):

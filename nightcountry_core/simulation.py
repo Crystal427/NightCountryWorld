@@ -114,7 +114,10 @@ class SimulationController:
                 for j in self.scheduler.list_jobs()
                 if j.state in ("PENDING", "CLAIMED")
             }
-            for owner in ("rhea", "mara"):
+            participants = self.runtime.engine.active_participants()
+            if not participants:
+                raise ValueError("world has no active participants")
+            for owner in participants:
                 if owner not in pending:
                     self.scheduler.schedule_at(
                         owner_id=owner,

@@ -236,10 +236,7 @@ class AgentRuntime:
     def queue_demo_wakes(self) -> list[dict[str, object]]:
         now = datetime.now(timezone.utc)
         queued = []
-        for agent_id in ("rhea", "mara"):
-            profile = self.engine.agent_profile(agent_id)
-            if profile["role"] != "PARTICIPANT":
-                continue
+        for agent_id in self.engine.active_participants():
             job = self.scheduler.schedule_at(
                 owner_id=agent_id,
                 purpose="COGNITION_WAKE",

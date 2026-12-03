@@ -345,6 +345,16 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 "events": events,
             }
 
+    def active_participants(self) -> list[str]:
+        """Scheduled cognition belongs to located participant actors, not observers."""
+        with self._lock:
+            return [row[0] for row in self._db.execute(
+                """SELECT a.agent_id FROM agents a JOIN entities e
+                   ON e.world_id=a.world_id AND e.entity_id=a.agent_id
+                   WHERE a.world_id='night-country' AND a.role='PARTICIPANT'
+                     AND e.place_id IS NOT NULL ORDER BY a.rowid"""
+            )]
+
     def agent_profile(self, agent_id: str) -> dict[str, str]:
         with self._lock:
             row = self._db.execute(
