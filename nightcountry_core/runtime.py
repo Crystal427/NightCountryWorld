@@ -142,6 +142,7 @@ class AgentRuntime:
             outcome=outcome,
             idempotency_key=f"agent-turn:{turn_id}",
         )
+        outcome = turn_event["payload"]["outcome"]
         if conversation_id is not None and speech:
             self.engine.append_conversation_message(
                 owner_id=agent_id,
