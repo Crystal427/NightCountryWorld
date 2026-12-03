@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -32,6 +33,24 @@ class RejectingClient(StubClient):
 
 
 class AgentRuntimeTests(unittest.TestCase):
+    def test_long_conversation_cannot_displace_current_map(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine = WorldEngine(Path(folder)/"map.sqlite3")
+            self.addCleanup(engine.close)
+            engine.seed_demo()
+            state = engine.world_state("rhea")
+            turns = [{"text":"Old conversation. "*32} for _ in range(8)]
+            def build():
+                prompt, manifest = compile_context(state=state,agent_id="rhea",request="Move safely.",
+                    system_prompt="World map.",recall=[],working=[],conversation=turns,budget=1400)
+                self.assertLessEqual(manifest["tokens_estimated"],1400)
+                return json.loads(prompt.split("):\n",1)[1])
+            observation = build()
+            self.assertEqual(state["ascii"],observation["ascii"])
+            self.assertLess(len(observation["conversation"]),len(turns))
+            state["ascii"] += " " * 10000
+            self.assertTrue(build()["local_map"]["terrain"])
+
     def test_context_budget_drops_long_recall_without_losing_authoritative_state(self):
         with tempfile.TemporaryDirectory() as folder:
             engine = WorldEngine(Path(folder) / "context.sqlite3")

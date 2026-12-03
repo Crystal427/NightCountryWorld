@@ -21,6 +21,23 @@ class StubClient:
 
 
 class ServerTests(unittest.TestCase):
+    def test_start_queues_located_participants_from_custom_world(self):
+        engine = self.server.engine
+        with engine._lock, engine._db:
+            engine._db.execute("UPDATE agents SET role='OBSERVER' WHERE agent_id IN ('rhea','mara')")
+            for number in range(7):
+                name = f"lantern_{number}"
+                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a","PUBLIC","")
+                engine._insert_agent(name,"PARTICIPANT","A town resident.")
+        self.server.runtime.client = StubClient()
+        self.api("simulation/start", {"model_call_budget": 1})
+        deadline = time.monotonic()+3
+        while time.monotonic()<deadline and self.server.simulation.state()["status"]=="RUNNING":
+            time.sleep(.02)
+        jobs = self.server.scheduler.list_jobs()
+        self.assertEqual({f"lantern_{i}" for i in range(7)},{job.owner_id for job in jobs})
+        self.assertEqual(1,sum(job.state=="SUCCEEDED" for job in jobs))
+
     def test_replay_after_working_memory_rollover_keeps_newer_notes_and_long_outcome(self):
         class Speaker(StubClient):
             def generate_json(self, **kw):

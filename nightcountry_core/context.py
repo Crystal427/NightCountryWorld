@@ -56,6 +56,22 @@ def compile_context(
 
     if not fits():
         raise ValueError("required context exceeds configured budget")
+    # Budget the current map before optional history. If the full labeled
+    # rendering is too large, retain a local terrain window with absolute origin.
+    observation["ascii"] = state["ascii"]
+    if not fits():
+        del observation["ascii"]
+        x, y = observation["self"]["x"], observation["self"]["y"]
+        for radius in (5, 2, 0):
+            left, top = max(0, x - radius), max(0, y - radius)
+            observation["local_map"] = {
+                "origin": [left, top],
+                "terrain": [row[left:x+radius+1] for row in state["place"]["terrain"][top:y+radius+1]],
+            }
+            if fits():
+                break
+        else:
+            raise ValueError("required map context exceeds configured budget")
     # Include current inventory and nearby entities before older cues. Conversation
     # must remain chronological, even though a recent message gets priority for space.
     for name, values in (
@@ -84,10 +100,6 @@ def compile_context(
                 included.append(value["memory_id"])
     observation["conversation"].reverse()
     observation["recent_events"].reverse()
-    observation["ascii"] = state["ascii"]
-    if not fits():
-        del observation["ascii"]
-        omitted += 1
     prompt = prefix + compact(observation)
     return prompt, {
         "token_budget": budget,
