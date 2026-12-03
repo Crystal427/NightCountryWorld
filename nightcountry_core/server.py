@@ -101,6 +101,12 @@ def create_server(
             if parsed.path.startswith("/api/v1/"):
                 return self._control("GET", parsed, None)
             if parsed.path == "/":
+                if len(worlds) > 1 and not self.path.startswith("/worlds/"):
+                    self.send_response(302)
+                    self.send_header("Location", "/worlds/station/")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 return self._static("index.html")
             if parsed.path.startswith("/static/"):
                 name = parsed.path.removeprefix("/static/")

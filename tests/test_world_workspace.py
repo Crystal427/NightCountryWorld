@@ -61,6 +61,11 @@ class WorldWorkspaceTests(unittest.TestCase):
             finally:
                 restored.close()
 
+    def test_home_uses_canonical_station_control_cookie_scope(self):
+        root = f"http://127.0.0.1:{self.server.server_port}"
+        with urlopen(root + "/") as resp:
+            self.assertEqual(root + "/worlds/station/", resp.geturl())
+
     def test_authority_and_visual_tiles_do_not_bleed_across_saves(self):
         n = "/worlds/lanternflower"
         station = self.api("/api/state")[0]
