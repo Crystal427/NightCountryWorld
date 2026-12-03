@@ -3,6 +3,7 @@
 #commons-ledger li { border-left: 2px solid #6a8062; padding: .35rem .55rem; margin: .4rem 0; color: #d7deca; font-size: .76rem; }
 #commons-ledger small { display: block; color: #a4b0a2; font-size: .68rem; margin-top: .2rem; line-height: 1.45; }
 #commons-ledger .empty-state { border: 0; color: #9aa997; }
+.runtime-card{margin-bottom:16px}.runtime-card .actions input{width:7em}.runtime-card h2{margin:0}
 :root{--rail:202px;--soft:#1b241f;--border:#303c32;--bright:#cedeb4}
 .skip{position:fixed;left:12px;top:-60px;z-index:10;background:var(--bright);padding:12px;color:#172018}.skip:focus{top:8px}
 .rail{position:fixed;inset:0 auto 0 0;z-index:5;width:var(--rail);background:#111914;border-right:1px solid var(--border);padding:25px 13px;display:flex;flex-direction:column}

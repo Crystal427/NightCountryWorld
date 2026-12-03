@@ -68,6 +68,13 @@ class Operations:
         principal = self.store.principal(header)
         admin = principal == "operator"
         if method == "GET":
+            if path == "daemon":
+                check(admin, "operator authorization required", 403)
+                return self.simulation.overview()
+            if path.startswith("context/"):
+                owner = path.removeprefix("context/")
+                check(admin or principal == owner, "private resident context", 403)
+                return self.simulation.agent_context(owner, private=True)
             if path == "tools":
                 return {"tools": self.gateway.manifest(principal)}
             if path == "trace":
@@ -125,6 +132,19 @@ class Operations:
         if path.startswith("operator/"):
             check(admin, "operator authorization required", 403)
             op = path.removeprefix("operator/")
+            if op == "daemon/start":
+                shape(body, optional=["min_rest_seconds", "max_rest_seconds"])
+                return {"simulation": self.simulation.start_daemon(**body)}
+            if op in ("daemon/pause", "daemon/resume", "daemon/stop"):
+                shape(body)
+                command = {"daemon/pause": self.simulation.pause, "daemon/resume": self.simulation.resume,
+                           "daemon/stop": self.simulation.stop_daemon}[op]
+                return {"simulation": command()}
+            if op == "daemon/importance":
+                shape(body, ["agent_id", "tier"])
+                check(body["agent_id"] in self.gateway.engine.active_participants(), "unknown resident")
+                self.gateway.engine.set_importance(body["agent_id"], body["tier"])
+                return self.simulation.agent_context(body["agent_id"])
             if op == "tokens":
                 shape(body, ["subject", "ttl_seconds"])
                 return self.store.issue(body["subject"], body["ttl_seconds"])
@@ -162,6 +182,11 @@ class Operations:
                 shape(body)
                 return self.evolution.transition(principal, parts[1], parts[2])
             raise PolicyError("route not found", 404)
+        if path.startswith("context/") and path.endswith("/compact"):
+            shape(body)
+            owner = path.removeprefix("context/").removesuffix("/compact")
+            check(admin or principal == owner, "private resident context", 403)
+            return self.simulation.agent_context(owner, manual=True, private=True)
         if path == "tools/invoke":
             shape(body, ["tool_id", "arguments", "idempotency_key"])
             return self.gateway.invoke(

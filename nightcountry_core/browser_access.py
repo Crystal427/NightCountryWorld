@@ -105,6 +105,7 @@ class BrowserRoutes:
             and sid
             and path.startswith("operator/")
             and not path.startswith("operator/evolution/")
+            and not path.startswith("operator/daemon/")
         ):
             raise PolicyError(
                 "Use the authenticated operator CLI for this operation", 403

@@ -15,7 +15,7 @@
     window.scrollTo(0,0);
     if(page==='creator') studio.enter();
     if(page==='agents' && owner.value) void notebook();
-    $('#access-bar').hidden=!['tools','ops'].includes(page);
+    $('#access-bar').hidden=!['tools','ops','agents'].includes(page);
     if(!$('#access-bar').hidden) void accessStatus();
     if(page==='tools') void loadTools();
     if(page==='ops') void loadOps();
@@ -67,6 +67,7 @@
     const id=owner.value, epoch=++notebookEpoch; ++recallEpoch;
     files={};topic.replaceChildren();topic.onchange();$('#recall-results').replaceChildren();$('#recall-status').textContent='';
     if(!id) return;
+    void residentContext(id, epoch);
     $('#notebook-status').textContent='Opening notebook…';
     try{
       const r=await request('/api/memory/notebook?'+new URLSearchParams({viewer:id,owner:id}));
@@ -92,9 +93,71 @@
   // Authentication, if configured, is supplied by a trusted same-origin deployment.
   // Never pass selected viewer IDs as credentials or put bearer secrets in browser storage.
   const api=(path,body)=>request('/api/v1/'+path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
+  let identity=null, daemonBusy=false, daemonEpoch=0;
+  const daemonButtons=Array.from($('#daemon-buttons').querySelectorAll('button'));
+  const computeLine=a=>`weight ${a.weight} · priority ${a.priority} · rest ${a.min_rest_seconds}–${a.max_rest_seconds}s`;
+  const contextLine=r=>`${r.summarized_turns}/${r.history_turns} turns summarized · history ≈${r.history_tokens_estimated}/${r.threshold_tokens} tokens · last prompt ${r.last_prompt_tokens??'—'}/${r.last_prompt_budget??r.allocation.token_budget}`;
+  async function residentContext(id, epoch){
+    const button=$('#context-compact'), feedback=$('#context-feedback');
+    button.disabled=true;$('#tier-save').disabled=true;
+    $('#context-summary').textContent='';$('#context-stats').textContent='Loading context…';feedback.textContent='';
+    try{
+      const r=await request('/api/context?'+new URLSearchParams({viewer:id}));
+      if(epoch!==notebookEpoch)return;
+      $('#context-tier').textContent=r.allocation.tier;$('#resident-tier').value=r.allocation.tier;
+      $('#context-stats').textContent=computeLine(r.allocation)+' · '+contextLine(r);
+      const view=await api('context/'+encodeURIComponent(id));
+      if(epoch!==notebookEpoch)return;
+      $('#context-summary').textContent=JSON.stringify({summary:view.summary,recent_turns:view.recent_turns},null,2);
+      button.disabled=view.recent_turns.length<2;$('#tier-save').disabled=identity!=='operator';
+      feedback.textContent=button.disabled?'Two or more recent turns are needed to compact.':'Full history stays in this save.';
+    }catch(e){if(epoch===notebookEpoch)feedback.textContent=reason(e,'Resident context');}
+  }
+  async function changeResident(compact){
+    const id=owner.value, epoch=notebookEpoch;
+    $('#context-compact').disabled=true;$('#tier-save').disabled=true;
+    try{
+      if(compact) await api('context/'+encodeURIComponent(id)+'/compact',{});
+      else await api('operator/daemon/importance',{agent_id:id,tier:$('#resident-tier').value});
+      if(epoch===notebookEpoch)await notebook();
+    }catch(e){if(epoch===notebookEpoch){await residentContext(id,epoch);$('#context-feedback').textContent=reason(e,'Resident context');}}
+  }
+  $('#context-compact').onclick=()=>changeResident(true);
+  $('#tier-save').onclick=()=>changeResident(false);
+  async function loadDaemon(){
+    const epoch=++daemonEpoch;
+    try{
+      const {simulation:s,agents}=await request('/api/simulation/status');
+      if(epoch!==daemonEpoch)return;
+      const daemon=s.mode==='daemon', running=s.status==='RUNNING', paused=daemon&&s.status==='PAUSED';
+      $('#daemon-state').textContent=`${s.mode} · ${s.status.toLowerCase()} · ${s.model_calls_used} calls${s.in_flight?' · in flight':''}`;
+      const enable={start:!running&&!paused&&!s.in_flight,pause:daemon&&running,resume:paused&&!s.in_flight,stop:daemon&&(paused||running)};
+      for(const b of daemonButtons)b.disabled=identity!=='operator'||daemonBusy||!enable[b.dataset.command];
+      $('#daemon-min').disabled=$('#daemon-max').disabled=!enable.start||daemonBusy;
+      if(daemon&&(running||paused)){$('#daemon-min').value=s.min_rest_seconds;$('#daemon-max').value=s.max_rest_seconds;}
+      $('#daemon-roster').replaceChildren(...agents.map(r=>record(`${r.agent_id} · ${r.allocation.tier}`,
+        computeLine(r.allocation)+' · '+contextLine(r)+(r.next_wake_utc?` · ${r.wake_state.toLowerCase()} ${formatDate(r.next_wake_utc)}`:''))));
+    }catch(e){if(epoch===daemonEpoch)$('#daemon-feedback').textContent=reason(e,'Resident loop');}
+  }
+  for(const button of daemonButtons)button.onclick=async()=>{
+    const cmd=button.dataset.command, body={};
+    if(cmd==='start'){
+      body.min_rest_seconds=Number($('#daemon-min').value);body.max_rest_seconds=Number($('#daemon-max').value);
+      if(!window.confirm('Start recurring model calls without a call limit?'))return;
+    }
+    daemonBusy=true;daemonButtons.forEach(b=>b.disabled=true);
+    try{await api('operator/daemon/'+cmd,body);$('#daemon-feedback').textContent='Loop command accepted.';}
+    catch(e){$('#daemon-feedback').textContent=reason(e,'Resident loop');}
+    finally{daemonBusy=false;await loadDaemon();void refresh();}
+  };
+  setInterval(()=>{if(!document.hidden&&!$('#page-ops').hidden&&!daemonBusy)void loadDaemon();},5000);
   async function accessStatus(){
     let subject;
     try {subject=(await api('session')).subject;} catch {}
+    identity=subject;
+    $('#daemon-access-hint').hidden=subject==='operator';
+    if(!$('#page-ops').hidden)void loadDaemon();
+    if(!$('#page-agents').hidden && owner.value)void residentContext(owner.value,notebookEpoch);
     $('#access-status').textContent = subject ? 'Control identity · '+subject : 'Control access · not connected';
     $('#access-disconnect').hidden=!subject;$('#access-form').hidden=!!subject;
   }
@@ -102,7 +165,7 @@
     e.preventDefault();const input=$('#access-secret'), value=input.value;input.value='';
     try {
       await api('session/connect',{pairing_code:value});
-      await accessStatus(); if(!$('#page-tools').hidden) await loadTools();else await loadOps();
+      await accessStatus(); if(!$('#page-tools').hidden) await loadTools();else if(!$('#page-ops').hidden)await loadOps();
     } catch(err){$('#access-status').textContent=reason(err,'Control access');}
   };
   $('#access-disconnect').onclick=async()=>{
@@ -144,6 +207,7 @@
     }catch(err){status.textContent=reason(err,'Research');}finally{reportBusy=false;researchButton();}
   };
   async function loadOps(){
+    void loadDaemon();
     const epoch=++opsEpoch;
     await Promise.all(['health','metrics','policy','trace'].map(async k=>{
       const el=$('#ops-'+k);el.textContent='Loading…';

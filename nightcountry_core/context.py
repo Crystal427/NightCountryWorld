@@ -23,6 +23,18 @@ def cost(value: str) -> int:
     return max(1, (len(value.encode("utf-8")) + 2) // 3)
 
 
+def excerpt(value, chars, items, field=""):
+    """Shorten narrative for this prompt only; references must stay addressable."""
+    if isinstance(value, dict):
+        return {k: excerpt(v, chars, items, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [excerpt(v, chars, items, field) for v in value[-items:]]
+    if (isinstance(value, str) and not field.endswith(("_id", "_refs"))
+            and field not in {"event", "place", "action"}):
+        return value[:chars]
+    return value
+
+
 def compile_context(
     *,
     state: dict,
@@ -32,6 +44,7 @@ def compile_context(
     recall: list,
     working: list,
     conversation: list,
+    session: dict | None = None,
     budget: int = 6000,
 ):
     """Current world/self and request are mandatory. Fit recent evidence by priority."""
@@ -55,14 +68,47 @@ def compile_context(
     def fits():
         return initial_cost + cost(compact(observation)) <= budget
 
-    if not fits():
-        raise ValueError("required context exceeds configured budget")
-    # Budget the current map before optional history. If the full labeled
-    # rendering is too large, retain a local terrain window with absolute origin.
+    def fit_history():
+        if not session:
+            return fits()
+        observation["compaction_summary"] = session["summary"]
+        observation["recent_turns"] = session["recent_turns"]
+        for chars, items in ((100, 3), (50, 2), (24, 1)):
+            if fits():
+                break
+            observation["compaction_summary"] = excerpt(session["summary"], chars, items)
+            observation["recent_turns"] = [
+                excerpt(turn, chars, items) for turn in session["recent_turns"]
+            ]
+        return fits()
+
+    # The labeled map already identifies visible objects, residents and exits.
     observation["ascii"] = state["ascii"]
-    if not fits():
+    if not fit_history():
         del observation["ascii"]
         x, y = observation["self"]["x"], observation["self"]["y"]
+        terrain = state["place"]["terrain"]
+        observation["local_map"] = {"origin": [x, y], "terrain": [terrain[y][x]]}
+        observation["targets"] = []
+        if not fit_history():
+            raise ValueError("required context exceeds configured budget")
+        exits = {p["portal_id"]: p for p in state.get("portals", [])
+                 if p["from_place_id"] == state["place"]["place_id"]}
+        query = request.casefold()
+        def relevance(entity):
+            dest = exits.get(entity["entity_id"], {}).get("to_place_id")
+            named = any(v and v.casefold() in query for v in (entity["entity_id"], entity["name"], dest))
+            return (not named, entity["entity_id"] not in exits, abs(entity["x"]-x) + abs(entity["y"]-y))
+
+        for entity in sorted(state["entities"], key=relevance):
+            target = {k: entity[k] for k in ("entity_id", "name", "x", "y")}
+            if p := exits.get(entity["entity_id"]):
+                target["to_place_id"] = p["to_place_id"]
+            observation["targets"].append(target)
+            if cost(compact(observation["targets"])) > budget // 10 or not fit_history():
+                observation["targets"].pop()
+                break
+        fit_history()
         for radius in (5, 2, 0):
             left, top = max(0, x - radius), max(0, y - radius)
             observation["local_map"] = {
@@ -119,6 +165,11 @@ def compile_context(
     observation["recent_events"].reverse()
     prompt = prefix + compact(observation)
     return prompt, {
+        "session_through_seq": session["through_seq"] if session else 0,
+        "session_recent_turns": len(observation.get("recent_turns", [])),
+        "session_tokens_estimated": cost(compact([
+            observation["compaction_summary"], observation["recent_turns"]
+        ])) if session else 0,
         "token_budget": budget,
         "tokens_estimated": cost(system_prompt) + cost(prompt),
         "included_memory_ids": included,

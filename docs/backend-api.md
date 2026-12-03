@@ -66,7 +66,7 @@ Conversation routes:
 
 ## Simulation controls and finite spend
 
-Simulation starts paused after process start or restart. `POST /api/simulation/start` requires an explicit finite budget; accepted range is 1–20 model calls per run, and failures consume a call. There is no unlimited/default start.
+Bounded simulations start paused after process start or restart. `POST /api/simulation/start` requires an explicit finite budget; accepted range is 1–20 model calls per run, and failures consume a call. This legacy route cannot start or resume the persistent loop.
 
 ```json
 {"model_call_budget": 8}
@@ -78,6 +78,33 @@ Response: `{"simulation":{"status":"RUNNING","run_id":"run_...","model_call_budg
 - `POST /api/simulation/step` with `{"max_turns":1}` runs at most the requested bounded number of due turns while paused; valid range is 1–2.
 - The existing `POST /api/scheduler/queue-demo` and `/api/scheduler/run-due` remain available for explicit demonstrations.
 - `GET /api/state` reports current run status, remaining budget, wall/simulation time, and active action progress.
+
+## Persistent resident loop
+
+All routes are scoped to the current world. Prefix mutations with `/api/v1/operator/daemon/` and send JSON with an operator bearer or paired operator session.
+
+| POST command | Body | Effect |
+|---|---|---|
+| `start` | `{}` or `{"min_rest_seconds":300,"max_rest_seconds":1800}` | New run. One initial wake per resident, no call limit. Integer bounds: 1–86400 s. |
+| `pause`, `resume` | `{}` | Suspend admission / continue the same run and counters. |
+| `stop` | `{}` | End the run and cancel its future wakes; manual jobs are independent. |
+| `importance` | `{"agent_id":"mara","tier":"supporting"}` | Persist allocation for the next turn. |
+
+The default 5–30 minute range splits into tier bands: core (5–15 min), supporting (10–25 min) and background (20–30 min). A model's `next_wake_seconds` (or legacy minutes) is clamped to its band. Earliest due runs first so a slow model cannot permanently starve a background resident; ties use tier priority. Rest starts from the completed turn, not the beginning of the provider call. A failed attempt is terminal but gets a new wake after the tier's maximum delay. Directed speech is remembered for the listener's own turn rather than spinning up another daemon chain.
+
+`GET /api/simulation/status` returns the run, allocated rest ranges, priorities, estimated token budgets, and per-resident checkpoint counts, not prompts or summaries. Paused/stopped state survives restarts; a running daemon resumes only after socket bind with a configured model and an open admission circuit. Run one server process per save. No catch-up burst for missed intervals. Restored backups keep the circuit paused.
+
+### Context checkpoints
+
+Following [Pi's compaction design](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md), each agent has its own append-only transcript and checkpoint boundaries. SQLite stores the actual system/user prompts, model decisions, and linked authoritative events separately from prompt-sized turn projections. Before each new model decision, the runtime estimates the projected history cost. At the tier's history threshold, it folds the older prefix into a structured checkpoint carrying forward the prior goal, next step, model-authored takeaways, observed state, progress and references. The newest whole turn projection always survives. The checkpoint builder is deterministic and needs no separate provider call; histories predating this feature remain in their original event, memory and conversation tables.
+
+The model receives that historical summary plus chronological recent turns under a hard **estimated** input budget, not a provider billing count. If a long request leaves little room, only the prompt copy excerpts narrative text and limits older references; it never shortens a reference ID or rewrites the stored turn or checkpoint. Fresh world state still decides what can happen. The last manifest records projected history and total prompt estimates.
+
+| Endpoint | Access | Returns |
+|---|---|---|
+| `GET /api/context?viewer=rhea` | Local observation | Allocation, checkpoint boundary/trigger, token and turn counts |
+| `GET /api/v1/context/rhea` | Rhea or operator | Same metrics plus private summary and projected tail |
+| `POST /api/v1/context/rhea/compact` with `{}` | Rhea or operator | Manual checkpoint; no-op if fewer than two recent turns |
 
 ## Polling and SSE event cursor
 

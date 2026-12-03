@@ -147,6 +147,8 @@ class SQLiteScheduler:
         minimum: timedelta,
         maximum: timedelta,
         idempotency_key: str,
+        purpose: str = "COGNITION_WAKE",
+        priority: int = 40,
     ) -> ScheduleJob:
         now = _require_aware(now)
         if minimum <= timedelta(0):
@@ -156,11 +158,11 @@ class SQLiteScheduler:
         bounded = max(minimum, min(proposed_after, maximum))
         return self.schedule_at(
             owner_id=owner_id,
-            purpose="COGNITION_WAKE",
+            purpose=purpose,
             due_at=now + bounded,
             payload_ref=f"dynamic-wake:{owner_id}",
             idempotency_key=idempotency_key,
-            priority=40,
+            priority=priority,
         )
 
     def claim_due(
@@ -170,6 +172,7 @@ class SQLiteScheduler:
         now: datetime,
         lease_for: timedelta,
         limit: int,
+        purpose: str | None = None,
     ) -> list[ScheduleJob]:
         now = _require_aware(now)
         if lease_for <= timedelta(0):
@@ -204,9 +207,11 @@ class SQLiteScheduler:
                     SELECT schedule_id, owner_id
                     FROM schedule_jobs
                     WHERE state = 'PENDING' AND due_at <= ?
-                    ORDER BY priority DESC, due_at ASC, schedule_id ASC
+                    AND ((? IS NULL AND purpose NOT LIKE 'DAEMON:%') OR purpose=?)
+                    ORDER BY CASE WHEN ? IS NOT NULL THEN due_at END ASC,
+                             priority DESC, due_at ASC, schedule_id ASC
                     """,
-                    (now_text,),
+                    (now_text, purpose, purpose, purpose),
                 ).fetchall()
                 claimed: list[ScheduleJob] = []
                 for candidate in rows:
@@ -328,6 +333,32 @@ class SQLiteScheduler:
         assert row is not None
         return int(row["count"])
 
+    def active_jobs(self, *, purpose=None):
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT * FROM schedule_jobs WHERE state IN ('PENDING','CLAIMED')
+                   AND (? IS NULL OR purpose=?) ORDER BY due_at, schedule_id""",
+                (purpose, purpose),
+            )
+            return [_row_to_job(row) for row in rows]
+
+    def cancel_daemon(self, purpose, *, keep_claimed=False):
+        with self._lock, self._connection:
+            self._connection.execute(
+                """UPDATE schedule_jobs SET state='CANCELLED',lease_owner=NULL,lease_expires_at=NULL
+                   WHERE purpose=? AND (state='PENDING' OR (state='CLAIMED' AND NOT ?))""",
+                (purpose, keep_claimed),
+            )
+
+    def next_delay(self, purpose):
+        with self._lock:
+            row = self._connection.execute(
+                """SELECT MIN(CASE WHEN state='CLAIMED' THEN lease_expires_at ELSE due_at END)
+                   FROM schedule_jobs WHERE purpose=? AND state IN ('PENDING','CLAIMED')""", (purpose,),
+            ).fetchone()
+        due = _parse_datetime(row[0])
+        return min(30, max(0.1, (due - datetime.now(UTC)).total_seconds())) if due else 30
+
     def list_jobs(self, *, owner_id: str | None = None) -> list[ScheduleJob]:
         with self._lock:
             if owner_id is None:
@@ -379,6 +410,9 @@ class SQLiteScheduler:
             CREATE INDEX IF NOT EXISTS idx_schedule_due
             ON schedule_jobs(state, due_at, priority DESC)
             """
+        )
+        self._connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_schedule_lane ON schedule_jobs(purpose,state,due_at)"
         )
 
 
