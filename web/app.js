@@ -713,7 +713,8 @@ async function runSimulation(path, body) {
     const results = result.results || [];
     status.textContent = results.length
       ? results.map((item) => `${item.agent_id || 'Agent'}: ${item.state || (item.accepted ? 'accepted' : 'completed')}${item.outcome ? ` · ${item.outcome}` : ''}`).join(' · ')
-      : `Simulation control updated · ${result.simulation?.status || 'world refreshed'}`;
+      : path.endsWith('/start') ? `Started a bounded run with a budget of ${body.model_call_budget} calls.`
+      : path.endsWith('/step') ? 'No due wakes in this step.' : 'Pause command acknowledged.';
   } catch (error) {
     status.textContent = error.message;
   }
