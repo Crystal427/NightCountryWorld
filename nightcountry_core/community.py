@@ -142,6 +142,7 @@ class CommunityRules:
                 raise ActionRejected("choose another visible agent here")
             if action["stance"] not in ("support", "doubt"):
                 raise ActionRejected("stance must be support or doubt")
+            action["target_id"] = peer["entity_id"]
             return (
                 f"{who} recorded {action['stance']} toward {peer['name']}.",
                 "OWNER_ONLY",

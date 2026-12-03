@@ -117,7 +117,8 @@ class CommunityTests(unittest.TestCase):
             )
 
         before, reverse = trust("rhea", "mara"), trust("mara", "rhea")
-        event = self.act("rhea", "ASSESS_TIE", target_id="mara", stance="doubt")
+        event = self.act("rhea", "ASSESS_TIE", target_id=" mara ", stance="doubt")
+        self.assertEqual("mara", event["payload"]["action"]["target_id"])
         self.assertAlmostEqual(before - 0.05, trust("rhea", "mara"))
         self.assertEqual(reverse, trust("mara", "rhea"))
         self.assertNotIn(event["event_id"], str(self.engine.events_after("mara")))
