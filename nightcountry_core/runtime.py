@@ -25,6 +25,8 @@ class AgentRuntime:
         self.scheduler = scheduler
         self._locks = {}
         self._locks_guard = Lock()
+        self.evolution = None
+        self.circuit_paused = lambda: False
 
     def run_turn(
         self,
@@ -66,6 +68,11 @@ class AgentRuntime:
         )
         checkpoint = self.engine.cognition_checkpoint(turn_id)
         if checkpoint is None:
+            if self.circuit_paused():
+                raise ActionRejected("operator paused model calls")
+            policy = self.evolution.policy(agent_id) if self.evolution else None
+            if policy and policy["revision"]:
+                system_prompt += " Routine guidance, subordinate to world rules: " + policy["hint"]
             conversation = self.engine.conversation(agent_id, agent_id, newest=True)
             recent = (
                 conversation["messages"] if conversation["state"] == "ACTIVE" else []
@@ -87,6 +94,9 @@ class AgentRuntime:
                 ],
             )
             started_at = datetime.now(timezone.utc).isoformat()
+            if policy:
+                manifest["routine_revision"] = policy["revision"]
+                manifest["default_wake_minutes"] = policy["wake_minutes"]
             # Reserve the provider attempt durably. If the process dies before
             # the response is checkpointed, never spend again for the same key.
             self.engine.checkpoint_decision(
@@ -143,6 +153,9 @@ class AgentRuntime:
             idempotency_key=f"agent-turn:{turn_id}",
         )
         outcome = turn_event["payload"]["outcome"]
+        manifest = json.loads(checkpoint["manifest"])
+        if self.evolution and "routine_revision" in manifest:
+            self.evolution.observe(agent_id,manifest["routine_revision"],turn_event["event_id"],accepted)
         if conversation_id is not None and speech:
             self.engine.append_conversation_message(
                 owner_id=agent_id,
@@ -168,7 +181,7 @@ class AgentRuntime:
         self.engine.reflect_if_due(agent_id, turn_event["event_seq"])
         proposed_minutes = completion.get("next_wake_minutes")
         minutes = (
-            min(30, max(5, proposed_minutes)) if type(proposed_minutes) is int else 10
+            min(30, max(5, proposed_minutes)) if type(proposed_minutes) is int else manifest.get("default_wake_minutes",10)
         )
         wake = self.scheduler.propose_dynamic_wake(
             owner_id=agent_id,

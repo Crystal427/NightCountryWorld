@@ -1,6 +1,6 @@
 # Night Country World
 
-A runnable, local-first M0–M3 backend for a persistent multi-agent world. It combines the plan's authoritative world state, rule-checked actions, append-only events/outbox, deterministic ASCII projection, and persisted wake scheduler with a small browser console and GLM-powered participant turns.
+A runnable, local-first backend for a persistent multi-agent world. It combines authoritative world state, rule-checked actions, append-only events/outbox, a deterministic ASCII projection, a persisted wake scheduler and GLM-powered participant turns.
 
 The runtime follows KohakuTerrarium's separation of concerns: each participant has its own persona and model-driven turn runner; the world engine owns topology, state, permissions, and action outcomes and does not call an LLM itself.
 
@@ -38,6 +38,8 @@ curl -s 'http://127.0.0.1:8000/api/state?viewer=rhea'
 
 ## Tests
 
+The [tool, research and evolution API guide](docs/control-api.md) documents optional scoped tools, cited research, disabled-by-default plugins, reviewed per-agent routine canaries, metrics, and snapshot recovery. These operator features are backend-only. Set `NIGHT_COUNTRY_LIVE_M46=1` with your existing GLM configuration to include the four-call tool planning, evidence synthesis, candidate generation and canary turn test.
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
@@ -46,7 +48,7 @@ The local suite uses only the Python standard library and includes transaction, 
 
 ## First-version boundaries
 
-SQLite is the authoritative store for this single local world; accepted actions increment a revision and atomically append a world event plus outbox row. The delivered slice includes places and portals, participants, item containers/inventories, MOVE/TRAVERSE/EXAMINE/TAKE/DROP/PUT/OPEN/CLOSE/USE/WAIT rules, role-filtered observation, and durable wake scheduling. It intentionally does not claim the plan's later GraphRAG, plugin sandbox, research, multi-user API, full builder, or production operations milestones. The outbox is recorded transactionally but this prototype does not yet run a distributed event dispatcher.
+SQLite is the authoritative store for this single local world; accepted actions increment a revision and atomically append a world event plus outbox row. The delivered slice includes places and portals, participants, item containers/inventories, role-filtered observation, and durable wake scheduling. Research is a bounded source broker, not a general browsing agent; plugins run reviewed declarative recipes, not third-party Python. Distributed event dispatch, external GraphRAG, multi-user hosting and production load certification are not included.
 
 GLM configuration is environment-based:
 

@@ -108,6 +108,8 @@ class SimulationController:
                 )
             if not self.runtime.client.is_configured:
                 raise ValueError("model must be configured before starting simulation")
+            if self.runtime.circuit_paused():
+                raise ValueError("operator paused model calls")
             # A fresh world has no jobs. Seed only agents without an outstanding wake.
             pending = {
                 j.owner_id
