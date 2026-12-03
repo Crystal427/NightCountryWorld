@@ -51,6 +51,14 @@ class Evolution:
         rev, _ = self._policy(db, p["subject"])
         check(rev == p["canary_rev"], "a newer revision superseded this candidate", 409)
         self._write(db, p["subject"], rev + 1, json.loads(p["prior"]))
+        # The restored value has a fresh live revision. Reattach rollback
+        # authority to the exact promoted predecessor, not to any older
+        # candidate that happened to propose the same value.
+        db.execute(
+            """UPDATE control_proposals SET canary_rev=?
+               WHERE subject=? AND status='PROMOTED' AND canary_rev=?""",
+            (rev + 1, p["subject"], p["base_rev"]),
+        )
         db.execute(
             "UPDATE control_proposals SET status='ROLLED_BACK' WHERE id=?", (p["id"],)
         )

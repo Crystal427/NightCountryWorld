@@ -236,7 +236,15 @@ class ControlTests(ControlFixture):
             )
         self.assertEqual(3, len(self.api("trace/" + p, token=self.rhea)["samples"]))
         self.assertEqual("PROMOTED", self.transition(p, "promote")["status"])
+        newer = self.candidate(style="sociable", minutes=15, key="next")
+        for op in ("review", "approve", "apply"):
+            self.transition(newer, op)
+        with self.assertRaises(HTTPError):
+            self.transition(p, "rollback")
+        self.transition(newer, "rollback")
+        self.assertEqual("observant", self.api("policy", token=self.rhea)["style"])
         self.assertEqual("ROLLED_BACK", self.transition(p, "rollback")["status"])
+        self.assertEqual("balanced", self.api("policy", token=self.rhea)["style"])
 
     def test_identity_grants_replay_revocation_and_private_audit(self):
         self.assertEqual("ready", self.api("health")["status"])
