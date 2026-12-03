@@ -63,7 +63,10 @@ class AgentRuntime:
             "You are a participant in a persistent simulated world. The world engine, not you, "
             "decides whether an action succeeds. Use only the observation provided; do not "
             "invent unseen facts or claim to know hidden entities. Reply as one JSON object with "
-            '{"speech":"brief in-character response", "action":{...}}; optionally add next_wake_minutes (5..30). '
+            '{"speech":"brief in-character response","action":{"type":"ACTION_NAME",...}}; '
+            'for example {"speech":"I will check the sign.","action":{"type":"EXAMINE","target_id":"observed-id"}}. '
+            "Use the key type, and put named fields directly beside type (no params object). "
+            "Optionally add next_wake_minutes (5..30) to the response. "
             "Use one action from MOVE (x,y) or MOVE (direction), FACE (direction), TRAVERSE (portal_id), TAKE (item_id, quantity), "
             "DROP (item_id), PUT (item_id, container_id), OPEN/CLOSE (target_id), EXAMINE "
             "(target_id), USE (item_id), SPEAK (text, optional target_id of another visible agent), "
