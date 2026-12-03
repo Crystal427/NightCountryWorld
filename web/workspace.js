@@ -59,6 +59,7 @@
     if(agents.some(a=>a.agent_id===prior)) owner.value=prior;
     else owner.value=s.viewer.agent_id;
     if(prior!==owner.value && !$('#page-agents').hidden) void notebook();
+    else if(!$('#page-agents').hidden && owner.value===s.viewer.agent_id) renderCharacterSheet($('#resident-sheet'),s);
   }
   document.addEventListener('worldsnapshot',e=>snapshot(e.detail));
   const topic=$('#notebook-file');
@@ -67,6 +68,14 @@
     const id=owner.value, epoch=++notebookEpoch; ++recallEpoch;
     files={};topic.replaceChildren();topic.onchange();$('#recall-results').replaceChildren();$('#recall-status').textContent='';
     if(!id) return;
+    const sheet=$('#resident-sheet');
+    if(currentState?.viewer.agent_id===id) renderCharacterSheet(sheet,currentState);
+    else {
+      sheet.textContent='Loading character sheet…';
+      request('/api/state?'+new URLSearchParams({viewer:id})).then(s=>{
+        if(epoch===notebookEpoch) renderCharacterSheet(sheet,s);
+      }).catch(e=>{if(epoch===notebookEpoch)sheet.textContent=reason(e,'Character sheet');});
+    }
     void residentContext(id, epoch);
     $('#notebook-status').textContent='Opening notebook…';
     try{

@@ -25,7 +25,7 @@ class FixtureClient:
 
     def generate_json(self, *, system_prompt, user_prompt):
         self.calls += 1
-        if "report" in system_prompt:
+        if system_prompt.startswith("Write a brief evidence-based report."):
             evidence = json.loads(user_prompt)["sources"]
             return {
                 "summary": "Notes on agent memory.",

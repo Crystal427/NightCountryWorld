@@ -174,6 +174,7 @@ function renderState(state) {
   if (agents.some((agent) => agent.agent_id === viewer.agent_id)) agentSelect.value = viewer.agent_id;
 
   renderAgentStatus(selected, state);
+  renderCharacterSheet($('#field-sheet'), state);
   renderInventory(state.inventory || []);
   renderCommons(state);
   renderEvents(state.events || []);
@@ -281,6 +282,39 @@ function renderAgentStatus(agent, state) {
   $('#simulation-state').textContent = status ? String(status).toUpperCase() : 'MANUAL';
 }
 
+function renderCharacterSheet(root, state) {
+  const id = state.viewer.agent_id;
+  const sheet = state.agents.find(a => a.agent_id === id)?.rpg;
+  if (!sheet) { root.textContent = 'No resident character sheet.'; return; }
+  if (!root.querySelector('[data-wallet]')) root.replaceChildren($('#rpg-template').content.cloneNode(true));
+  const get = s => root.querySelector(s), {attributes, wallet, quests} = sheet;
+  get('[data-wallet]').textContent = `${wallet.balance} ${wallet.currency}`;
+  get('[data-level]').textContent = `Level ${attributes.level} · ${attributes.xp} XP`;
+  get('.rpg-stats').replaceChildren(...['craft','charisma','perception','endurance','luck'].map(key => {
+    const cell = document.createElement('div'), label = document.createElement('dt'), value = document.createElement('dd');
+    label.textContent = key; value.textContent = attributes[key]; cell.append(label, value); return cell;
+  }));
+  const account = value => value?.replace(/^resident:/, '') || 'Mint';
+  const line = (title, detail) => {
+    const li = document.createElement('li'), small = document.createElement('small');
+    small.textContent = detail; li.append(document.createTextNode(title), small); return li;
+  };
+  get('[data-count]').textContent = quests.length;
+  get('.rpg-journal ul').replaceChildren(...quests.map(q => {
+    const unreported = q.earned > q.progress ? ` · ${q.earned - q.progress} ready to report` : '';
+    return line(`${q.title} · ${q.status}`,
+      `${q.objective.toLowerCase().replaceAll('_',' ')} ${q.progress}/${q.goal}${unreported} · ${q.place_id} · ${account(q.issuer)} → ${q.assignee || 'unassigned'} · ${q.reward} crowns + ${q.xp_reward} XP`);
+  }));
+  if (!quests.length) get('.rpg-journal ul').append(line('No quests yet.', ''));
+  const ledger = state.economy?.ledger || [];
+  get('.rpg-ledger ul').replaceChildren(...ledger.map(e => {
+    const incoming = e.credit === 'resident:' + id;
+    return line(`${incoming ? '+' : '−'}${e.amount} · ${e.reason}`,
+      `#${e.entry_id} · ${account(e.debit)} → ${account(e.credit)}`);
+  }));
+  if (!ledger.length) get('.rpg-ledger ul').append(line('No wallet entries.', ''));
+}
+
 function renderInventory(items) {
   const list = $('#inventory-list');
   list.replaceChildren();
@@ -297,7 +331,7 @@ function renderInventory(items) {
     const name = document.createElement('span');
     name.textContent = item.name || item.entity_id || 'Unknown item';
     const quantity = document.createElement('small');
-    quantity.textContent = `× ${item.quantity ?? 1}`;
+    quantity.textContent = `× ${item.quantity ?? 1}` + (item.unit_value ? ` · ${item.unit_value} cr/ea` : '');
     row.append(name, quantity);
     list.append(row);
   }

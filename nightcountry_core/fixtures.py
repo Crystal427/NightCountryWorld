@@ -69,7 +69,7 @@ class FixtureRules:
                     "no kits left; dismantle one of your fixtures first"
                 )
             name = short_text(action, "name", 48)
-            state = {"builder": aid}
+            state = {"builder": aid, "quality": self._attributes(aid)["craft"]}
             if kind == "WRITE_SIGN":
                 obj, glyph, description = "SIGN", "!", short_text(action, "text", 240)
                 state["public_state"] = description
