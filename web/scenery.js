@@ -63,7 +63,7 @@ function drawStationGrounds(ctx, width, height, tile) {
   const sx = w*.46;
   box(sx-42,-34,3,21,'#473f34'); box(sx+38,-34,3,21,'#473f34');
   box(sx-49,-33,98,18,'#9c9c79'); box(sx-47,-31,94,14,'#253e39');
-  ctx.fillStyle='#ece9c5'; ctx.font='bold 9px monospace';
+  ctx.fillStyle='#ece9c5'; ctx.font='bold 9px monospace, "Town CJK"';
   ctx.textAlign='center';ctx.fillText('THE LAST STOP',sx,-21);ctx.textAlign='start';
   for (const x of [tile*1.5,w-tile*1.5]) {
     box(x-1,-47,3,31,'#555e56'); box(x-4,-51,9,13,'#202d29');
@@ -499,7 +499,7 @@ function drawAgent(ctx, entity, agent, position, timestamp) {
 }
 
 function drawNameplate(ctx, name, x, y, selected) {
-  ctx.font = 'bold 10px monospace';
+  ctx.font = 'bold 10px monospace, "Town CJK"';
   const width = ctx.measureText(name).width + 13;
   ctx.fillStyle = selected ? 'rgba(22, 34, 26, .94)' : 'rgba(17, 25, 22, .86)';
   ctx.fillRect(Math.round(x - width / 2), Math.round(y), width, 14);
@@ -513,7 +513,7 @@ function drawNameplate(ctx, name, x, y, selected) {
 
 function drawBubble(ctx, text, x, y, thought, opacity = 1) {
   const clipped = text.length > 42 ? `${text.slice(0, 40)}…` : text;
-  ctx.font = '8px monospace';
+  ctx.font = '8px monospace, "Town CJK"';
   const width = Math.min(190, Math.max(60, ctx.measureText(clipped).width + 17));
   const height = 24;
   const left = Math.round(x - width / 2);
@@ -561,7 +561,7 @@ function drawEmotionBadge(ctx, emotion, x, y) {
   ctx.strokeStyle = 'rgba(215, 190, 128, .62)';
   ctx.strokeRect(x - 6.5, y - 6.5, 14, 13);
   ctx.fillStyle = '#e0c68f';
-  ctx.font = '9px monospace';
+  ctx.font = '9px monospace, "Town CJK"';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(symbol, x + .5, y + .5);
@@ -573,7 +573,7 @@ function drawEffect(ctx, effect, x, y, age) {
   const lift = progress * 18;
   const color = effect.kind === 'move' ? '#d6d797' : effect.kind === 'item' ? '#eac782' : '#d7b88a';
   ctx.globalAlpha = Math.max(.08, 1 - progress);
-  ctx.font = '8px monospace';
+  ctx.font = '8px monospace, "Town CJK"';
   const width = ctx.measureText(effect.text).width + 12;
   ctx.fillStyle = 'rgba(15, 22, 18, .9)';
   ctx.fillRect(x - width / 2, y - lift - 8, width, 14);
@@ -657,7 +657,7 @@ function drawProp(ctx, entity, position) {
 
 function drawMapLabel(ctx, width, height) {
   ctx.fillStyle = 'rgba(228, 219, 188, .24)';
-  ctx.font = '8px monospace';
+  ctx.font = '8px monospace, "Town CJK"';
   ctx.textAlign = 'right';
   ctx.fillText(`${currentState?.place?.place_id || 'UNKNOWN'} · ${width}×${height}`, width * TILE - 8, height * TILE - 8);
   ctx.textAlign = 'start';

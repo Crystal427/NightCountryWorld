@@ -11,6 +11,7 @@ async function loadWorldCatalog(){
     initialViewer=current.default_viewer; workspaceRoster=current.participants;
     select.replaceChildren(...catalog.worlds.map(w=>new Option(w.name,w.key)));
     select.value=catalog.active;
+    if(catalog.active==='lanternflower' && document.fonts) void document.fonts.load('12px "Town CJK"', '惠介');
     select.onchange=()=>{
       const dest=catalog.worlds.find(w=>w.key===select.value);
       if(dest)location.assign('/worlds/'+encodeURIComponent(dest.key)+'/'+location.hash);

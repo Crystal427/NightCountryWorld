@@ -108,6 +108,8 @@ def create_server(
                     "workspace.js",
                     "creator.js",
                     "workspace.css",
+                    "town-cjk.woff",
+                    "CJK-FONT-LICENSE.txt",
                 }:
                     return self._static(name)
                 return self._json({"error": "not found"}, 404)

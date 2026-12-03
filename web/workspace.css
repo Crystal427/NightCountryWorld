@@ -19,7 +19,7 @@ main{padding-top:26px;outline:none}.world-layout{grid-template-columns:minmax(0,
 .studio-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .ops-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
 .work-card{min-width:0;border:1px solid var(--border);background:linear-gradient(145deg,#1a231d,#141d18);padding:clamp(15px,2vw,26px);border-radius:10px}
-.work-card h2{margin:0 0 15px;color:#e7e7d8;font:24px/1.1 Georgia,serif}.work-card h3{font-size:13px;font-weight:600;margin:20px 0 10px}
+.work-card h2{margin:0 0 15px;color:#e7e7d8;font:24px/1.1 Georgia,"Town CJK",serif}.work-card h3{font-size:13px;font-weight:600;margin:20px 0 10px}
 .card-heading{justify-content:space-between;align-items:flex-start}.card-heading h2{margin-bottom:16px}
 .work-card label{display:block;color:#bbc6b6;font-size:12px;margin:14px 0 6px}.work-card input,.work-card select,.work-card textarea,.studio-bar select,.travel-row select{max-width:100%;color:var(--ink);border:1px solid #3b483d;border-radius:6px;background:#101913;padding:9px 10px}
 .work-card input,.work-card select,.work-card textarea{width:100%}.work-card textarea{resize:vertical;line-height:1.5}
