@@ -51,7 +51,7 @@
             </div>
 
             <div class="scene-frame" id="scene-frame">
-              <canvas id="world-canvas" width="1200" height="740" role="img" aria-label="Animated top-down view of the Night Country world"></canvas>
+              <canvas id="world-canvas" width="1200" height="740" tabindex="0" role="img" aria-label="Animated top-down view of the Night Country world; arrow keys move the selected agent"></canvas>
               <div class="scene-vignette" aria-hidden="true"></div>
               <div class="scene-location"><span class="location-pin">⌖</span><span id="scene-location-name">THE LAST STOP</span></div>
               <div class="scene-weather"><span class="weather-glyph">✳</span><span>LIGHT RAIN</span><span class="weather-divider"></span><span id="cycle-label">BLUE HOUR</span></div>
@@ -65,7 +65,7 @@
               </div>
             <button class="text-button" id="raw-toggle" type="button" aria-expanded="false">VIEW RAW ASP/1.0 <span>↗</span></button>
             </div>
-            <pre id="world-map" class="raw-map" hidden aria-label="Raw ASP/1.0 ASCII world projection">Loading map…</pre>
+            <pre id="world-map" class="raw-map" hidden tabindex="0" aria-label="Raw ASP/1.0 ASCII world projection">Loading map…</pre>
 
             <div class="move-strip">
               <div><span class="field-label">MOVE ONE TILE</span><span class="move-hint">The world kernel checks every step · arrow keys also work</span></div>

@@ -545,7 +545,8 @@ function setupSceneInteractions() {
   }));
   document.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+    // Arrow keys belong to the raw projection and form controls while reading/editing.
+    if (!worldMap.hidden || !(document.activeElement === document.body || document.activeElement === worldCanvas || document.activeElement?.matches('[data-dx]'))) return;
     const directions = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
     if (directions[event.key]) {
       event.preventDefault();
