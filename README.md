@@ -60,7 +60,7 @@ GLM configuration is environment-based:
 
 ### Two world saves, one workspace
 
-Run `python3 -m nightcountry_core --db data/station.sqlite3` and open the address printed at startup. The sidebar switches between **The Last Stop** and **Lanternflower Town / 灯花还未升起** (10 places, 7 residents). Each URL chooses one save, including its own events, notebooks, schedules, studio templates and control ledger. Switching does not terminate a bounded run; use **Pause** to stop one. Use `--lanternflower-db PATH` for an existing Lanternflower save or `--single-world` for one legacy save. Unprefixed API routes still address the first save.
+Run `python3 -m nightcountry_core --db data/station.sqlite3` and open the address printed at startup. The sidebar switches between **The Last Stop** and **Lanternflower Town / 灯花还未升起** (10 places, 7 residents). Each URL chooses one save, including its own events, notebooks, schedules, studio templates and control ledger. Switching does not terminate a bounded run; use **Pause** to stop one. Use `--lanternflower-db PATH` for an existing Lanternflower save or `--single-world` for one legacy save. Unprefixed API routes still address the first save. The listener only accepts its loopback authority; behind an authenticated reverse proxy, configure its exact authority with `--trusted-host` (repeatable).
 
 The five pages share the same authority. Creator templates are library assets, not live map edits. The novel town's decorative tiles come from the authored pack; entity positions, visibility, collisions and traversal come from SQLite.
 

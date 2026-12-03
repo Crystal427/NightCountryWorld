@@ -33,6 +33,7 @@ def create_server(
     port: int = 8000,
     database_path: str | Path = "data/night_country.sqlite3",
     lanternflower_path: str | Path | None = None,
+    trusted_hosts: tuple[str, ...] = (),
 ) -> ThreadingHTTPServer:
     # This API trusts a local operator. Validate before creating a database or
     # worker and bind the validated literal, not a re-resolvable hostname.
@@ -63,6 +64,10 @@ def create_server(
             return
 
         def _world_path(self):
+            hosts = self.headers.get_all("Host", [])
+            if len(hosts) != 1 or hosts[0].lower() not in self.server.trusted_hosts:
+                self._json({"error": "Unrecognized HTTP host"}, 421)
+                return None
             parsed = urlparse(self.path)
             self.world = station
             if parsed.path.startswith("/worlds/"):
@@ -519,6 +524,13 @@ def create_server(
             world.close()
         raise
     server.daemon_threads = True
+    literal = f"[{address}]" if address.version == 6 else str(address)
+    loopback_names = {"localhost", literal}
+    server.trusted_hosts = (
+        loopback_names
+        | {f"{name}:{server.server_port}" for name in loopback_names}
+        | {name.lower() for name in trusted_hosts}
+    )
     server.worlds = worlds
     # Preserve the original single-world embedding interface.
     for service in ("engine", "scheduler", "creator", "runtime", "simulation", "ops"):
@@ -537,6 +549,12 @@ def main() -> None:
     parser.add_argument(
         "--single-world", action="store_true", help="serve only the --db save"
     )
+    parser.add_argument(
+        "--trusted-host",
+        action="append",
+        default=[],
+        help="exact additional Host (with port if needed) of an authenticated proxy",
+    )
     args = parser.parse_args()
     db = Path(args.db)
     novel = (
@@ -545,7 +563,11 @@ def main() -> None:
         else (args.lanternflower_db or db.with_name(db.stem + "-lanternflower.sqlite3"))
     )
     server = create_server(
-        host=args.host, port=args.port, database_path=args.db, lanternflower_path=novel
+        host=args.host,
+        port=args.port,
+        database_path=args.db,
+        lanternflower_path=novel,
+        trusted_hosts=tuple(args.trusted_host),
     )
     print(f"Night Country is ready at http://{args.host}:{args.port}")
     if not GLMClient().is_configured:
