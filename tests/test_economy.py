@@ -175,6 +175,24 @@ class EconomyTests(unittest.TestCase):
         self.assertNotIn("Payment", str(self.engine.world_state("fanga")["economy"]["ledger"]))
         self.assertReconciled()
 
+    def test_workshop_lantern_counts_at_destination_not_spawn(self):
+        town = self.path.with_name("lanternflower.sqlite3")
+        create_database(town)
+        self.engine.close()
+        self.engine = WorldEngine(town)
+        quest = self.sheet("fanga")["quests"][0]
+        self.assertEqual("workshop", quest["place_id"])
+        self.act("CRAFT_LANTERN", actor="fanga", x=8, y=1, name="Chapel lantern")
+        self.assertEqual(0, self.sheet("fanga")["quests"][0]["earned"])
+        for steps, portal in (("S" * 6, "chapel_to_square"), ("SSSWWWW", "square_to_workshop")):
+            for step in steps:
+                self.act("MOVE", actor="fanga", direction={"S": "SOUTH", "W": "WEST"}[step])
+            self.act("TRAVERSE", actor="fanga", portal_id=portal)
+        self.act("CRAFT_LANTERN", actor="fanga", x=2, y=3, name="Workshop lantern")
+        self.act("UPDATE_COMMISSION", actor="fanga", quest_id=quest["quest_id"])
+        self.act("CLAIM_COMMISSION", actor="fanga", quest_id=quest["quest_id"])
+        self.assertEqual(("completed", 29), (self.sheet("fanga")["quests"][0]["status"], self.balance("fanga")))
+
     def test_escrow_progress_claim_refund_and_restart(self):
         fields = dict(title="Light the station", objective="CRAFT_LANTERN", goal=1, reward=9)
         for invalid in ({"reward": 25}, {"goal": True}, {"objective": "PAY"}, {"xp_reward": 100000}):

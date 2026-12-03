@@ -14,10 +14,10 @@ PROFILES = {
 }
 OBJECTIVES = ("EXAMINE", "CRAFT_LANTERN", "WRITE_SIGN", "WORK_SHIFT", "POST_NOTICE")
 STARTERS = {
-    "mara": ("Post the station bulletin", "POST_NOTICE"),
-    "nido": ("Mark the festival route", "WRITE_SIGN"),
-    "fanga": ("Build a workshop lantern", "CRAFT_LANTERN"),
-    "monti": ("Share a lakeside story", "POST_NOTICE"),
+    "mara": ("station", "Post the station bulletin", "POST_NOTICE"),
+    "nido": ("chapel", "Mark the festival route", "WRITE_SIGN"),
+    "fanga": ("workshop", "Build a workshop lantern", "CRAFT_LANTERN"),
+    "monti": ("lakeside", "Share a lakeside story", "POST_NOTICE"),
 }
 QUEST_FIELDS = {
     "POST_COMMISSION": "title objective goal reward",
@@ -60,11 +60,16 @@ class QuestRules:
             (aid, *PROFILES.get(aid, (4, 4, 4, 4, 4))),
         )
         # Starter grants are issued only once, including on upgrade from an old save.
-        title, objective = STARTERS.get(aid, ("First impressions", "EXAMINE"))
+        place = actor["place_id"] or self._market_place(actor["world_id"])
+        title, objective = "First impressions", "EXAMINE"
+        starter = STARTERS.get(aid)
+        if starter and self._db.execute("SELECT 1 FROM places WHERE world_id=? AND place_id=?",
+                                        (actor["world_id"], starter[0])).fetchone():
+            place, title, objective = starter
         qid = self._db.execute(
             """INSERT INTO commissions(place_id,issuer,assignee,title,objective,goal,reward,xp_reward,status)
                VALUES(?,?,?,?,?,1,5,8,'active')""",
-            (actor["place_id"] or self._market_place(actor["world_id"]), MARKET, aid, title, objective),
+            (place, MARKET, aid, title, objective),
         ).lastrowid
         self._open_wallet(escrow(qid), 5)
 
