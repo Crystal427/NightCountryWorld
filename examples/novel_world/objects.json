@@ -1,0 +1,269 @@
+{
+  "entities": [
+    {
+      "entity_id": "saint",
+      "kind": "UNKNOWN",
+      "name": "红光圣女像",
+      "description": "摊开的手上没有贡物。芳歌每天来擦拭石面。",
+      "place_id": "chapel",
+      "x": 6,
+      "y": 1,
+      "glyph": "S",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "pail",
+      "kind": "UNKNOWN",
+      "name": "清扫用桶",
+      "description": "水桶边挂着拧干的抹布。",
+      "place_id": "chapel",
+      "x": 7,
+      "y": 2,
+      "glyph": "u",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "teapot",
+      "kind": "MACHINE",
+      "name": "茶壶号",
+      "description": "停在广场边的蒸汽车。它是旅伴的住处和交通工具，不是传送点。",
+      "place_id": "square",
+      "x": 10,
+      "y": 4,
+      "glyph": "M",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "easel",
+      "kind": "TABLE",
+      "name": "旅行画架",
+      "description": "木架上夹着一张白纸。",
+      "place_id": "guestroom",
+      "x": 3,
+      "y": 2,
+      "glyph": "T",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "reading_desk",
+      "kind": "TABLE",
+      "name": "书库阅览桌",
+      "description": "桌上有翻过的书，没有现成的全境地图。",
+      "place_id": "library",
+      "x": 7,
+      "y": 3,
+      "glyph": "T",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "last",
+      "kind": "TABLE",
+      "name": "制鞋台",
+      "description": "皮垫与木楦整齐叠在一起。",
+      "place_id": "workshop",
+      "x": 8,
+      "y": 4,
+      "glyph": "T",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "display",
+      "kind": "UNKNOWN",
+      "name": "陈列架",
+      "description": "一排尺寸偏大的高跟鞋被擦得很亮。",
+      "place_id": "workshop",
+      "x": 3,
+      "y": 1,
+      "glyph": "H",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "curtain",
+      "kind": "UNKNOWN",
+      "name": "侧幕",
+      "description": "从这里可以等舞者谢幕，而不闯进后台。",
+      "place_id": "theater",
+      "x": 10,
+      "y": 2,
+      "glyph": "|",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "supply_chest",
+      "kind": "CONTAINER",
+      "name": "储粮木箱",
+      "description": "保存食物的木箱；盖子只是合着，没有上锁。",
+      "place_id": "store",
+      "x": 5,
+      "y": 3,
+      "glyph": "C",
+      "visibility": "PUBLIC",
+      "capacity": {
+        "max_weight_g": 8000,
+        "max_volume_ml": 12000,
+        "max_distinct_stacks": 8
+      },
+      "is_open": false
+    },
+    {
+      "entity_id": "dinghy",
+      "kind": "UNKNOWN",
+      "name": "系泊的小舟",
+      "description": "木舟系在岸边。下湖前先问主人。",
+      "place_id": "lakeside",
+      "x": 8,
+      "y": 6,
+      "glyph": "U",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "hope_box",
+      "kind": "UNKNOWN",
+      "name": "带锁的旧盒",
+      "description": "金属盒扣着锁；从外面看不出里头有什么。",
+      "place_id": "cottage",
+      "x": 8,
+      "y": 1,
+      "glyph": "B",
+      "visibility": "PUBLIC"
+    },
+    {
+      "entity_id": "letter_tray",
+      "kind": "CONTAINER",
+      "name": "门口的托盘",
+      "description": "空托盘，可在对方同意后放下物品。",
+      "place_id": "chapel",
+      "x": 8,
+      "y": 6,
+      "glyph": "C",
+      "visibility": "PUBLIC",
+      "capacity": {
+        "max_weight_g": 800,
+        "max_volume_ml": 1000,
+        "max_distinct_stacks": 3
+      },
+      "is_open": true
+    }
+  ],
+  "items": [
+    {
+      "entity_id": "phone",
+      "name": "惠介的手机",
+      "description": "离线的照片、音乐和笔记；不能联网检索或联系原世界。",
+      "container_id": "inventory:keisuke",
+      "weight_g": 165,
+      "volume_ml": 100,
+      "quantity": 1
+    },
+    {
+      "entity_id": "cookbook",
+      "name": "皮封食谱",
+      "description": "从工厂带来的食谱。能认字的旅伴可以帮忙读。",
+      "container_id": "inventory:keisuke",
+      "weight_g": 310,
+      "volume_ml": 450,
+      "quantity": 1
+    },
+    {
+      "entity_id": "inherited_album",
+      "name": "母亲留下的画册",
+      "description": "厚页上的水彩风景没有标注可按图抵达的地址。",
+      "container_id": "inventory:nido",
+      "weight_g": 370,
+      "volume_ml": 530,
+      "quantity": 1
+    },
+    {
+      "entity_id": "blank_card",
+      "name": "空白画纸",
+      "description": "小张厚画纸。还没有写收件人。",
+      "container_id": "inventory:nido",
+      "weight_g": 6,
+      "volume_ml": 3,
+      "quantity": 4
+    },
+    {
+      "entity_id": "watercolors",
+      "name": "水彩盒",
+      "description": "小格装的颜料；两种颜色混起来便不容易恢复纸白。",
+      "container_id": "inventory:nido",
+      "weight_g": 195,
+      "volume_ml": 140,
+      "quantity": 1
+    },
+    {
+      "entity_id": "courier_pouch",
+      "name": "送货人的腰包",
+      "description": "有许可的送货人使用的旧式魔术遗物，能压缩空间、留住物品放入时的状态。",
+      "container_id": "inventory:charlotte",
+      "weight_g": 270,
+      "volume_ml": 360,
+      "quantity": 1
+    },
+    {
+      "entity_id": "route_atlas",
+      "name": "送货人的地图册",
+      "description": "代代送货时积累的路线，不是全知地图。",
+      "container_id": "inventory:charlotte",
+      "weight_g": 930,
+      "volume_ml": 1300,
+      "quantity": 1
+    },
+    {
+      "entity_id": "unfinished_tale",
+      "name": "磨旧的故事书",
+      "description": "旧书的后续在哪里，还没有答案。",
+      "container_id": "inventory:charlotte",
+      "weight_g": 240,
+      "volume_ml": 250,
+      "quantity": 1
+    },
+    {
+      "entity_id": "receipt",
+      "name": "签收单",
+      "description": "湖畔送鞋的回执。跑腿已经完成，不再重复发奖。",
+      "container_id": "inventory:fanga",
+      "weight_g": 4,
+      "volume_ml": 2,
+      "quantity": 1
+    },
+    {
+      "entity_id": "thimble",
+      "name": "裁缝顶针",
+      "description": "可用来修补演出服。",
+      "container_id": "inventory:pola",
+      "weight_g": 8,
+      "volume_ml": 5,
+      "quantity": 1
+    },
+    {
+      "entity_id": "tea_cup",
+      "name": "茶杯",
+      "description": "招待来客的小杯。",
+      "container_id": "inventory:monti",
+      "weight_g": 150,
+      "volume_ml": 180,
+      "quantity": 1
+    },
+    {
+      "entity_id": "preserves",
+      "name": "保存食物",
+      "description": "仓库中尚可食用的罐头。",
+      "container_id": "container:supply_chest",
+      "weight_g": 390,
+      "volume_ml": 420,
+      "quantity": 5
+    },
+    {
+      "entity_id": "lanternflowers",
+      "name": "灯花",
+      "description": "长在湖边斜坡的花，花瓣能够蓄积魔力。",
+      "place_id": "lakeside",
+      "x": 11,
+      "y": 2,
+      "weight_g": 3,
+      "volume_ml": 14,
+      "quantity": 7
+    }
+  ]
+}
