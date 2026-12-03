@@ -42,6 +42,25 @@ class WorldWorkspaceTests(unittest.TestCase):
         with urlopen(req) as resp:
             return json.load(resp), resp.headers
 
+    def test_offline_seed_backup_restores_paused_before_first_launch(self):
+        from examples.novel_world.seed import create_database
+        from nightcountry_core.backup import copy_database
+        from nightcountry_core.world_host import WorldHost
+
+        with tempfile.TemporaryDirectory() as folder:
+            src, snapshot, out = [
+                Path(folder) / k for k in ("seed", "snapshot", "restored")
+            ]
+            create_database(src)
+            digest = copy_database(src, snapshot)
+            copy_database(snapshot, out, restore_hash=digest)
+            restored = WorldHost("lanternflower", out)
+            try:
+                self.assertTrue(restored.ops.store.paused())
+                self.assertEqual(7, len(restored.engine.active_participants()))
+            finally:
+                restored.close()
+
     def test_authority_and_visual_tiles_do_not_bleed_across_saves(self):
         n = "/worlds/lanternflower"
         station = self.api("/api/state")[0]

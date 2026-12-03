@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import sqlite3
 
+from .control import SCHEMA as CONTROL_SCHEMA
+
 
 def checksum(path):
     value = hashlib.sha256()
@@ -39,6 +41,7 @@ def copy_database(source, destination, *, restore_hash=None):
             ).fetchone()
             if restore_hash is not None:
                 # Previously issued bearer tokens must not become valid again on restore.
+                writer.executescript(CONTROL_SCHEMA)  # Offline seeds predate control-plane setup.
                 writer.execute("DELETE FROM control_tokens")
                 writer.execute(
                     "INSERT OR REPLACE INTO control_flags VALUES ('paused',1)"
