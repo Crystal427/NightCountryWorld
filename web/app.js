@@ -313,6 +313,7 @@ function renderWakes(wakes, ownerId) {
     : 'No wake scheduled';
 }
 
+let runStatusTimer = null;
 function renderSimulation(simulation, clock) {
   const enabled = Boolean(simulation && typeof simulation === 'object');
   $('#simulation-controls').hidden = !enabled;
@@ -330,6 +331,20 @@ function renderSimulation(simulation, clock) {
   $('#simulation-start').disabled = running;
   $('#simulation-pause').disabled = !running;
   $('#simulation-step').disabled = running;
+  // Budget exhaustion and provider failures need not emit a visible world event.
+  if (running && !runStatusTimer) {
+    const checkRun = async () => {
+      if (currentState?.simulation?.status === 'RUNNING') {
+        await refresh();
+        if (currentState?.simulation?.status === 'RUNNING') {
+          runStatusTimer = setTimeout(checkRun, 2500);
+          return;
+        }
+      }
+      runStatusTimer = null;
+    };
+    runStatusTimer = setTimeout(checkRun, 2500);
+  }
 }
 
 function formatDate(value) {
