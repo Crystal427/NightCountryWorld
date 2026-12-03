@@ -851,6 +851,8 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, Co
             ):
                 raise ActionRejected("target is not within sight")
             visibility = str(target["visibility"])
+            if target["kind"] in ("SIGN", "LANTERN"):
+                visibility = self._combined_visibility(visibility, "LOCAL")
             return f"{target['name']}: {target['description']}", visibility
 
         if kind == "USE":

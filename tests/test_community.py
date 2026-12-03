@@ -71,6 +71,10 @@ class CommunityTests(unittest.TestCase):
             ("rumor", notice["notice_id"]), (reply["category"], reply["reply_to"])
         )
         self.assertIn(reply["text"], self.engine.world_state()["ascii"])
+        self.act("rhea", "WRITE_SIGN", x=2, y=3, name="Board arrow", text="Read the chapel board")
+        sign = next(e for e in self.engine.world_state()["entities"] if e["kind"] == "SIGN")
+        examined = self.act("rhea", "EXAMINE", target_id=sign["entity_id"])
+        self.assertEqual("LOCAL", examined["visibility"])
         self.act("mara", "MOVE", direction="SOUTH")
         for _ in range(5):
             self.act("mara", "MOVE", direction="EAST")
@@ -78,6 +82,8 @@ class CommunityTests(unittest.TestCase):
         remote = self.engine.world_state("mara")
         self.assertNotIn(notice["text"], str(remote))
         self.assertNotIn(notice["text"], str(self.engine.events_after("mara")))
+        self.assertNotIn(sign["description"], str(remote))
+        self.assertNotIn(examined["event_id"], str(self.engine.events_after("mara")))
         with self.assertRaises(ActionRejected):
             self.act(
                 "mara",
