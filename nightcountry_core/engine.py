@@ -16,10 +16,12 @@ from .conversation import ConversationRules
 from .activities import ActivityRules
 from .community import CommunityRules, SOCIAL_FIELDS, SCHEMA as COMMUNITY_SCHEMA
 from .fixtures import FixtureRules, FIXTURE_FIELDS, place_effects
+from .economy import EconomyRules, ECONOMY_FIELDS, SCHEMA as ECONOMY_SCHEMA, unit_value
+from .quests import QuestRules, QUEST_FIELDS, SCHEMA as QUEST_SCHEMA
 from .errors import ActionRejected, StaleWorld
 
 
-class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, ConversationRules, CommunityRules, FixtureRules):
+class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, ConversationRules, CommunityRules, FixtureRules, EconomyRules, QuestRules):
     """SQLite-backed world authority; it validates actions and appends events."""
 
     def __init__(self, database_path: str | Path) -> None:
@@ -36,6 +38,13 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
         self._renderer = ASCIISpaceCreator()
         self._initialize_schema()
         self._db.executescript(COMMUNITY_SCHEMA)
+        self._db.executescript(ECONOMY_SCHEMA + QUEST_SCHEMA)
+        with self._transaction():
+            for row in self._db.execute(
+                """SELECT a.agent_id FROM agents a LEFT JOIN resident_attributes r USING(agent_id)
+                   WHERE a.role='PARTICIPANT' AND r.agent_id IS NULL"""
+            ).fetchall():
+                self._seed_resident(row["agent_id"])
 
     def close(self) -> None:
         with self._lock:
@@ -217,7 +226,8 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
 
     def world_state(self, viewer_id: str = "rhea") -> dict[str, object]:
         self.reconcile_activities()
-        with self._lock:
+        # Label allocation writes too; pin the wallet, journal and map to one revision.
+        with self._transaction():
             world = self._db.execute(
                 "SELECT * FROM worlds WHERE world_id = 'night-country'"
             ).fetchone()
@@ -289,6 +299,10 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             )
             events = self._recent_events("night-country", viewer_id, role, actor["place_id"])
             society = self._society_view("night-country", actor["place_id"])
+            economy = self._economy_view(actor, role)
+            economy["commissions"] = [dict(q) for q in self._db.execute(
+                """SELECT * FROM commissions WHERE place_id=? AND status='open'
+                   ORDER BY quest_id DESC LIMIT 20""", (actor["place_id"],))]
             objects = [self._entity_json(row) for row in entities]
             effects = place_effects(objects)
             ties = next((a["relationships"] for a in visible_agents if a["agent_id"] == viewer_id), [])
@@ -331,6 +345,11 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             routes = {p["portal_id"]: p["to_place_id"] for p in portals
                       if p["from_place_id"] == place["place_id"]}
             sections = (("LOCAL EXITS", routes), ("SOCIETY", society), ("PLACE EFFECTS", effects), ("MY TIES", ties))
+            sheet = next((a.get("rpg") for a in visible_agents if a["agent_id"] == viewer_id), None)
+            if sheet:
+                sections += (("MY CHARACTER", {**sheet, "quests": sheet["quests"][:12]}),)
+            sections += (("MARKET", {k: v[:20] if isinstance(v, list) else v
+                                     for k, v in economy.items() if k != "ledger"}),)
             ascii_text = rendered.text + "".join(
                 f"\n\n[{title}]\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
                 for title, data in sections
@@ -357,6 +376,7 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                 "agents": visible_agents,
                 "entities": objects,
                 "society": society,
+                "economy": economy,
                 "inventory": inventory,
                 "ascii": ascii_text,
                 "events": events,
@@ -432,6 +452,9 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             agent = self._agent_row("night-country", actor_id)
             actor = self._entity_row("night-country", actor_id)
             kind = str(action["type"])
+            body = json.loads(agent["body_json"])
+            if kind == "WORK_SHIFT" and body["energy"] < 4:
+                raise ActionRejected("recover energy before working another shift")
             summary, visibility = self._execute_action(
                 actor_id=actor_id,
                 actor=actor,
@@ -440,16 +463,18 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                 idempotency_key=idempotency_key,
             )
             visibility = self._combined_visibility(visibility, str(actor["visibility"]))
-            body = json.loads(agent["body_json"])
+            stats = self._attributes(actor_id)
             if kind in ("MOVE", "TRAVERSE"):
-                body["energy"] = max(0, body["energy"] - 1)
+                body["energy"] = max(0, body["energy"] - (0.75 if stats.get("endurance", 0) >= 6 else 1))
                 body["hydration"] = max(0, body["hydration"] - 0.5)
                 body["satiety"] = max(0, body["satiety"] - 0.25)
                 body["hygiene"] = max(0, body["hygiene"] - 0.1)
             elif kind == "WAIT":
                 body["energy"] = min(100, body["energy"] + 2)
+            elif kind == "WORK_SHIFT":
+                body["energy"] -= 4
             elif kind == "SPEAK":
-                body["social"] = min(100, body["social"] + 2)
+                body["social"] = min(100, body["social"] + 2 + stats.get("charisma", 0) // 4)
             mood = (
                 ("TIRED", 0.7)
                 if body["energy"] < 30
@@ -495,6 +520,9 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             )
             if kind == "ASSESS_TIE":
                 self._record_assessment(event)
+            self._record_work(actor, kind)
+            if kind in ("WRITE_SIGN", "CRAFT_LANTERN"):
+                self._gain_xp(actor_id, 3)
             if kind == "SPEAK":
                 self._db.execute(
                     "UPDATE agents SET last_speech_json=? WHERE world_id=? AND agent_id=?",
@@ -617,6 +645,13 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                 return self._community_action(action, actor)
             return self._fixture_action(action, actor)
 
+        if kind in ECONOMY_FIELDS or kind in QUEST_FIELDS:
+            if role != "PARTICIPANT" or actor["visibility"] != "PUBLIC":
+                raise ActionRejected("only public residents may participate in the economy")
+            if kind in ECONOMY_FIELDS:
+                return self._economy_action(action, actor, idempotency_key)
+            return self._quest_action(action, actor)
+
         if kind == "SPEAK":
             text = action.get("text")
             if not isinstance(text, str) or not text.strip() or len(text) > 500:
@@ -737,35 +772,7 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                 if not source["is_open"]:
                     raise ActionRejected("container is closed")
             inventory_id = f"inventory:{actor_id}"
-            self._check_capacity(world_id, inventory_id, item, quantity)
-            if quantity == int(item["quantity"]):
-                moved_id = item_id
-                self._db.execute(
-                    """UPDATE entities SET container_id=?, place_id=NULL, x=NULL, y=NULL,
-                       revision=revision+1 WHERE world_id=? AND entity_id=?""",
-                    (inventory_id, world_id, item_id),
-                )
-            else:
-                moved_id = f"itm_{sha256(idempotency_key.encode()).hexdigest()[:16]}"
-                if self._db.execute(
-                    "SELECT 1 FROM entities WHERE world_id=? AND entity_id=?",
-                    (world_id, moved_id),
-                ).fetchone():
-                    raise ActionRejected("split item id already exists")
-                self._db.execute(
-                    "UPDATE entities SET quantity=quantity-?, revision=revision+1 WHERE world_id=? AND entity_id=?",
-                    (quantity, world_id, item_id),
-                )
-                self._db.execute(
-                    """INSERT INTO entities
-                       (world_id, entity_id, kind, name, place_id, x, y, glyph,
-                        visibility, description, state_json, weight_g, volume_ml,
-                        quantity, revision, container_id)
-                       SELECT world_id, ?, kind, name, NULL, NULL, NULL, glyph,
-                              visibility, description, state_json, weight_g, volume_ml,
-                              ?, 1, ? FROM entities WHERE world_id=? AND entity_id=?""",
-                    (moved_id, quantity, inventory_id, world_id, item_id),
-                )
+            self._move_stack(item, inventory_id, quantity, idempotency_key)
             return f"{actor['name']} took {quantity} × {item['name']}.", visibility
 
         if kind == "DROP":
@@ -849,9 +856,9 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                 and target["container_id"] == f"inventory:{actor_id}"
             ):
                 location = {"place_id": actor_place, "x": actor_x, "y": actor_y}
-            if location is None or location["place_id"] != actor_place or not self._near(
-                actor_x, actor_y, int(location["x"]), int(location["y"])
-            ):
+            reach = 1 + self._attributes(actor_id).get("perception", 0) // 7
+            if (location is None or location["place_id"] != actor_place
+                or abs(actor_x - location["x"]) + abs(actor_y - location["y"]) > reach):
                 raise ActionRejected("target is not within sight")
             visibility = str(target["visibility"])
             if target["kind"] in ("SIGN", "LANTERN"):
@@ -1056,6 +1063,8 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                         "event_seq": turn["event_seq"],
                     }
                 item["body"] = json.loads(row["body_json"])
+                if row["role"] == "PARTICIPANT":
+                    item["rpg"] = self._character_sheet(row["agent_id"])
                 item["emotion"] = mood
                 item["relationships"] = [
                     {
@@ -1086,7 +1095,7 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
                ORDER BY name""",
             (world_id, f"inventory:{agent_id}", role.upper()),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [{**dict(row), "unit_value": unit_value(row)} for row in rows]
 
     def _entity_json(self, row: sqlite3.Row) -> dict[str, object]:
         state = json.loads(row["state_json"])
@@ -1099,6 +1108,7 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             "glyph": str(row["glyph"]),
             "state": state,
             "quantity": int(row["quantity"]),
+            **({"unit_value": unit_value(row)} if row["kind"] == "ITEM" else {}),
             "description": str(row["description"]),
         }
 
@@ -1147,6 +1157,37 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             "x": int(container["x"]),
             "y": int(container["y"]),
         }
+
+    def _move_stack(self, item, destination, quantity, idempotency_key):
+        world_id, item_id = item["world_id"], item["entity_id"]
+        self._check_capacity(world_id, destination, item, quantity)
+        if quantity == int(item["quantity"]):
+            self._db.execute(
+                """UPDATE entities SET container_id=?, place_id=NULL, x=NULL, y=NULL,
+                   revision=revision+1 WHERE world_id=? AND entity_id=?""",
+                (destination, world_id, item_id),
+            )
+        else:
+            moved_id = f"itm_{sha256(idempotency_key.encode()).hexdigest()[:16]}"
+            if self._db.execute(
+                "SELECT 1 FROM entities WHERE world_id=? AND entity_id=?",
+                (world_id, moved_id),
+            ).fetchone():
+                raise ActionRejected("split item id already exists")
+            self._db.execute(
+                "UPDATE entities SET quantity=quantity-?, revision=revision+1 WHERE world_id=? AND entity_id=?",
+                (quantity, world_id, item_id),
+            )
+            self._db.execute(
+                """INSERT INTO entities
+                   (world_id, entity_id, kind, name, place_id, x, y, glyph,
+                    visibility, description, state_json, weight_g, volume_ml,
+                    quantity, revision, container_id)
+                   SELECT world_id, ?, kind, name, NULL, NULL, NULL, glyph,
+                          visibility, description, state_json, weight_g, volume_ml,
+                          ?, 1, ? FROM entities WHERE world_id=? AND entity_id=?""",
+                (moved_id, quantity, destination, world_id, item_id),
+            )
 
     def _check_capacity(
         self, world_id: str, container_id: str, item: sqlite3.Row, quantity: int
@@ -1271,6 +1312,8 @@ class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, Conve
             "INSERT INTO agents(world_id, agent_id, role, persona) VALUES ('night-country', ?, ?, ?)",
             (agent_id, role, persona),
         )
+        if role == "PARTICIPANT":
+            self._seed_resident(agent_id)
         self._db.execute(
             """INSERT INTO containers
                (world_id, container_id, entity_id, owner_id, place_id,

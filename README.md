@@ -25,6 +25,10 @@ In **Live Town → Town Commons**, inspect local groups and their signed plans,
 read the place noticeboard, or see what residents built. The [community action guide](docs/community.md)
 includes a five-turn GLM festival demo that creates a new, replayable Lanternflower save.
 
+The **Field Inspector** and **Agents & Layered Memory → Character sheet** show the selected resident’s
+crowns, attributes, quest journal and recent wallet entries. Try “Buy one travel ration” at The Last Stop,
+or ask a resident to post a funded commission. See the [economy and quest rules](docs/economy.md).
+
 - Choose Rhea or Mara to change the participant observation.
 - Use the directional controls to propose one-step movement; the world rules reject walls, non-adjacent moves, and stale revisions.
 - Ask an agent to inspect the station, take the mug, or travel to the lower archives. Its observation is visibility-filtered, and every proposed action is validated by the engine before it changes state.

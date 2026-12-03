@@ -48,10 +48,16 @@ def compile_context(
     budget: int = 6000,
 ):
     """Current world/self and request are mandatory. Fit recent evidence by priority."""
+    actor = next(a for a in state["agents"] if a["agent_id"] == agent_id)
+    sheet = actor.get("rpg")
+    if sheet:
+        # The journal grows over the lifetime of a save. Keep only fixed-size
+        # character facts in the mandatory part; fit individual tasks below.
+        actor = {**actor, "rpg": {k: sheet[k] for k in ("attributes", "wallet")}}
     observation = {
         "world": state["world"],
         "place": {k: v for k, v in state["place"].items() if k != "terrain"},
-        "self": next(a for a in state["agents"] if a["agent_id"] == agent_id),
+        "self": actor,
         "visible_entities": [],
         "community": [],
         "inventory": [],
@@ -86,6 +92,7 @@ def compile_context(
     observation["ascii"] = state["ascii"]
     if not fit_history():
         del observation["ascii"]
+        observation.update(quests=[], market=[])
         x, y = observation["self"]["x"], observation["self"]["y"]
         terrain = state["place"]["terrain"]
         observation["local_map"] = {"origin": [x, y], "terrain": [terrain[y][x]]}
@@ -122,6 +129,7 @@ def compile_context(
     # Include current inventory and nearby entities before older cues. Conversation
     # must remain chronological, even though a recent message gets priority for space.
     community = []
+    tasks, market = [], []
     near, other = [], state["entities"]
     if "ascii" not in observation:
         near, other = [], []
@@ -135,9 +143,15 @@ def compile_context(
             community.append({"group_id": group["group_id"], "name": group["name"], "members": group["members"]})
             community.extend({"group_id": group["group_id"], **p} for p in group["plans"])
         community.extend(society.get("notices", []))
+        economy = state.get("economy", {})
+        tasks = [*(sheet or {}).get("quests", [])[:12], *economy.get("commissions", [])]
+        market = [{"market_place_id": economy.get("market_place_id")}, *economy.get("stock", []),
+                  *economy.get("offers", [])]
     for name, values in (
         ("visible_entities", near),
         ("inventory", state["inventory"]),
+        ("quests", tasks),
+        ("market", market),
         ("community", community),
         ("visible_entities", other),
         ("conversation", list(reversed(conversation[-8:]))),
