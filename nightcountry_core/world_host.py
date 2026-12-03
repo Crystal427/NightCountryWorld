@@ -45,7 +45,9 @@ class WorldHost:
         self.runtime.evolution = self.ops.evolution
         self.runtime.circuit_paused = self.ops.store.paused
         self.access = BrowserAccess()
-        self.creator = TemplateStudio(path, self.client)
+        self.creator = TemplateStudio(
+            path, self.client, circuit_paused=self.ops.store.paused
+        )
 
     def description(self):
         agents = []

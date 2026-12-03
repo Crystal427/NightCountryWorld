@@ -49,6 +49,18 @@ class StudioTests(unittest.TestCase):
             key, op, {"idempotency_key": uuid.uuid4().hex, "revision": rev, **kw}
         )
 
+    def test_paused_circuit_blocks_new_calls_but_not_replay_or_local_edits(self):
+        key = self.cmd(None, "create")["id"]
+        body = {"revision": 1, "idempotency_key": "before-pause"}
+        prior = self.studio.command(key, "review", body)
+        self.studio.circuit_paused = lambda: True
+        self.assertEqual(prior, self.studio.command(key, "review", body))
+        for op in ("review", "plan"):
+            with self.assertRaisesRegex(Conflict, "paused"):
+                self.cmd(key, op)
+        self.assertEqual(1, len(self.model.prompts))
+        self.cmd(key, "save", blueprint=STARTER)
+
     def test_raster_and_semantic_svg_are_pixel_identical(self):
         bp = copy.deepcopy(STARTER)
         bp["entities"][1]["name"] = "<door & passage>"

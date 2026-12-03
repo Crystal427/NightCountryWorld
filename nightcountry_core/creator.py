@@ -27,11 +27,12 @@ def text_field(value, limit, label):
 class TemplateStudio:
     """Persist revisions; paid operations are single-flight per key and never silently retried."""
 
-    def __init__(self, database, client):
+    def __init__(self, database, client, *, circuit_paused=lambda: False):
         self.db = sqlite3.connect(database, check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.client = client
+        self.circuit_paused = circuit_paused
         self.slots = threading.BoundedSemaphore(2)
         with self.db:
             self.db.executescript(
@@ -129,6 +130,8 @@ class TemplateStudio:
             )
         try:
             if operation in {"review", "plan"}:
+                if self.circuit_paused():
+                    raise Conflict("The model circuit is paused.")
                 if not self.slots.acquire(blocking=False):
                     raise Conflict("Both model slots are busy. Try again later.")
                 try:
