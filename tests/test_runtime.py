@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -8,6 +9,7 @@ from pathlib import Path
 from nightcountry_core.engine import WorldEngine
 from nightcountry_core.runtime import AgentRuntime
 from nightcountry_core.scheduler import SQLiteScheduler
+from nightcountry_core.context import compile_context, cost
 
 
 class StubClient:
@@ -31,6 +33,90 @@ class RejectingClient(StubClient):
 
 
 class AgentRuntimeTests(unittest.TestCase):
+    def test_long_conversation_cannot_displace_current_map(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine = WorldEngine(Path(folder)/"map.sqlite3")
+            self.addCleanup(engine.close)
+            engine.seed_demo()
+            state = engine.world_state("rhea")
+            turns = [{"text":"Old conversation. "*32} for _ in range(8)]
+            def build():
+                prompt, manifest = compile_context(state=state,agent_id="rhea",request="Examine the tin mug.",
+                    system_prompt="World map.",recall=[],working=[],conversation=turns,budget=1400)
+                self.assertLessEqual(manifest["tokens_estimated"],1400)
+                return json.loads(prompt.split("):\n",1)[1])
+            observation = build()
+            self.assertEqual(state["ascii"],observation["ascii"])
+            routes = json.loads(observation["ascii"].split("[LOCAL EXITS]\n")[1].splitlines()[0])
+            self.assertTrue(routes)
+            self.assertEqual({p["portal_id"]: p["to_place_id"] for p in state["portals"]
+                              if p["from_place_id"] == state["place"]["place_id"]}, routes)
+            self.assertLess(len(observation["conversation"]),len(turns))
+            state["ascii"] += " " * 10000
+            fallback = build()
+            self.assertTrue(fallback["local_map"]["terrain"])
+            self.assertEqual("tin_mug", fallback["targets"][0]["entity_id"])
+            self.assertIn("portal-to-archives", [obj["entity_id"] for obj in fallback["targets"]])
+
+    def test_context_budget_drops_long_recall_without_losing_authoritative_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine = WorldEngine(Path(folder) / "context.sqlite3")
+            self.addCleanup(engine.close)
+            engine.seed_demo()
+            state = engine.world_state("rhea")
+            prompt, manifest = compile_context(
+                state=state,
+                agent_id="rhea",
+                request="现在在哪里？",
+                system_prompt="Use the current map.",
+                working=[],
+                conversation=[],
+                recall=[
+                    {"memory_id": "old", "text": "Old location! " * 2000},
+                    {"memory_id": "small", "text": "Arrived yesterday."},
+                ],
+                budget=1900,
+            )
+            self.assertNotIn("Old location!", prompt)
+            self.assertNotIn("sealed_note", prompt)
+            self.assertIn('"place_id":"station"', prompt)
+            self.assertEqual(["small"], manifest["included_memory_ids"])
+            self.assertGreater(manifest["omitted_count"], 0)
+            self.assertEqual(
+                cost("Use the current map.") + cost(prompt),
+                manifest["tokens_estimated"],
+            )
+            self.assertLessEqual(manifest["tokens_estimated"], manifest["token_budget"])
+
+    def test_replay_keeps_rejection_after_world_revision_changes_without_model_spend(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "replay.sqlite3"
+            engine = WorldEngine(path)
+            engine.seed_demo()
+            scheduler = SQLiteScheduler(path)
+            self.addCleanup(scheduler.close)
+            runtime = AgentRuntime(engine, RejectingClient(), scheduler)
+            first = runtime.run_turn(
+                agent_id="rhea", user_input="Check the exit.", run_key="recovered-wake"
+            )
+            engine.apply_action(
+                actor_id="mara",
+                action={"type": "WAIT"},
+                expected_version=0,
+                idempotency_key="advance",
+            )
+            engine.close()
+            reopened = WorldEngine(path)
+            self.addCleanup(reopened.close)
+            replay = AgentRuntime(reopened, FailingClient(), scheduler).run_turn(
+                agent_id="rhea", user_input="Check the exit.", run_key="recovered-wake"
+            )
+            self.assertFalse(replay["accepted"])
+            self.assertEqual(first["turn_event"], replay["turn_event"])
+            self.assertEqual(first["wake"], replay["wake"])
+
     def test_turn_uses_observation_logs_event_and_persists_wake(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "world.sqlite3"

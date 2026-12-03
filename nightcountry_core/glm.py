@@ -61,7 +61,10 @@ class GLMClient:
         )
         try:
             with urlopen(request, timeout=self.timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                raw=response.read(512*1024+1)
+                if len(raw)>512*1024:
+                    raise GLMError("GLM response exceeds the response byte limit.")
+                payload = json.loads(raw.decode("utf-8"))
         except HTTPError as error:
             error.close()
             raise GLMError(f"GLM endpoint returned HTTP {error.code}.") from None

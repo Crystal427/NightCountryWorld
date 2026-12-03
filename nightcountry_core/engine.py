@@ -9,17 +9,19 @@ from threading import RLock
 from uuid import uuid4
 
 from .ascii_space import ASCIISpaceCreator, EntityView, SpatialSnapshot, ViewerPolicy
+from .memory import MemoryRules
+from .session_context import SessionContext
+from .growth import GrowthRules
+from .conversation import ConversationRules
+from .activities import ActivityRules
+from .community import CommunityRules, SOCIAL_FIELDS, SCHEMA as COMMUNITY_SCHEMA
+from .fixtures import FixtureRules, FIXTURE_FIELDS, place_effects
+from .economy import EconomyRules, ECONOMY_FIELDS, SCHEMA as ECONOMY_SCHEMA, unit_value
+from .quests import QuestRules, QUEST_FIELDS, SCHEMA as QUEST_SCHEMA
+from .errors import ActionRejected, StaleWorld
 
 
-class ActionRejected(RuntimeError):
-    """An authoritative world rule rejected a proposed action."""
-
-
-class StaleWorld(ActionRejected):
-    """The action was based on an older world revision."""
-
-
-class WorldEngine:
+class WorldEngine(ActivityRules, MemoryRules, SessionContext, GrowthRules, ConversationRules, CommunityRules, FixtureRules, EconomyRules, QuestRules):
     """SQLite-backed world authority; it validates actions and appends events."""
 
     def __init__(self, database_path: str | Path) -> None:
@@ -35,6 +37,14 @@ class WorldEngine:
         self._lock = RLock()
         self._renderer = ASCIISpaceCreator()
         self._initialize_schema()
+        self._db.executescript(COMMUNITY_SCHEMA)
+        self._db.executescript(ECONOMY_SCHEMA + QUEST_SCHEMA)
+        with self._transaction():
+            for row in self._db.execute(
+                """SELECT a.agent_id FROM agents a LEFT JOIN resident_attributes r USING(agent_id)
+                   WHERE a.role='PARTICIPANT' AND r.agent_id IS NULL"""
+            ).fetchall():
+                self._seed_resident(row["agent_id"])
 
     def close(self) -> None:
         with self._lock:
@@ -215,7 +225,9 @@ class WorldEngine:
             )
 
     def world_state(self, viewer_id: str = "rhea") -> dict[str, object]:
-        with self._lock:
+        self.reconcile_activities()
+        # Label allocation writes too; pin the wallet, journal and map to one revision.
+        with self._transaction():
             world = self._db.execute(
                 "SELECT * FROM worlds WHERE world_id = 'night-country'"
             ).fetchone()
@@ -283,21 +295,65 @@ class WorldEngine:
             )
             inventory = self._inventory("night-country", viewer_id, role)
             visible_agents = self._agent_summaries(
-                "night-country", str(place["place_id"]), role
+                "night-country", str(place["place_id"]), role, viewer_id
             )
-            events = self._recent_events("night-country", viewer_id, role)
+            events = self._recent_events("night-country", viewer_id, role, actor["place_id"])
+            society = self._society_view("night-country", actor["place_id"])
+            economy = self._economy_view(actor, role)
+            economy["commissions"] = [dict(q) for q in self._db.execute(
+                """SELECT * FROM commissions WHERE place_id=? AND status='open'
+                   ORDER BY quest_id DESC LIMIT 20""", (actor["place_id"],))]
+            objects = [self._entity_json(row) for row in entities]
+            effects = place_effects(objects)
+            ties = next((a["relationships"] for a in visible_agents if a["agent_id"] == viewer_id), [])
             places = [
                 {
                     "place_id": str(row["place_id"]),
                     "name": str(row["name"]),
                     "parent_place_id": row["parent_place_id"],
+                    "depth": row["depth"],
                     "current": row["place_id"] == place["place_id"],
                 }
                 for row in self._db.execute(
-                    "SELECT place_id, name, parent_place_id FROM places WHERE world_id = ? ORDER BY place_id",
+                    """WITH RECURSIVE tree(place_id,name,parent_place_id,depth) AS (
+                        SELECT place_id,name,parent_place_id,0 FROM places WHERE world_id=? AND parent_place_id IS NULL
+                        UNION ALL SELECT p.place_id,p.name,p.parent_place_id,tree.depth+1
+                            FROM places p JOIN tree ON p.parent_place_id=tree.place_id)
+                        SELECT * FROM tree ORDER BY place_id""",
                     ("night-country",),
                 )
             ]
+            portals = [
+                {
+                    "portal_id": str(row["portal_entity_id"]),
+                    "from_place_id": str(row["source_place_id"]),
+                    "to_place_id": str(row["destination_place_id"]),
+                    "is_open": bool(row["is_open"]),
+                    "x": row["x"],
+                    "y": row["y"],
+                    "destination_x": row["destination_x"],
+                    "destination_y": row["destination_y"],
+                }
+                for row in self._db.execute(
+                    """SELECT p.*, e.x,e.y FROM portals p JOIN entities e
+                       ON e.world_id=p.world_id AND e.entity_id=p.portal_entity_id
+                       WHERE p.world_id=? AND (e.visibility NOT IN ('MASTER_ONLY','HIDDEN') OR ?='MASTER')
+                       ORDER BY p.portal_entity_id""",
+                    ("night-country", role.upper()),
+                )
+            ]
+            routes = {p["portal_id"]: p["to_place_id"] for p in portals
+                      if p["from_place_id"] == place["place_id"]}
+            sections = (("LOCAL EXITS", routes), ("SOCIETY", society), ("PLACE EFFECTS", effects), ("MY TIES", ties))
+            sheet = next((a.get("rpg") for a in visible_agents if a["agent_id"] == viewer_id), None)
+            if sheet:
+                sections += (("MY CHARACTER", {**sheet, "quests": sheet["quests"][:12]}),)
+            sections += (("MARKET", {k: v[:20] if isinstance(v, list) else v
+                                     for k, v in economy.items() if k != "ledger"}),)
+            ascii_text = rendered.text + "".join(
+                f"\n\n[{title}]\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                for title, data in sections
+            )
             return {
                 "world": {
                     "world_id": str(world["world_id"]),
@@ -311,14 +367,31 @@ class WorldEngine:
                     "description": str(place["description"]),
                     "width": int(place["width"]),
                     "height": int(place["height"]),
+                    "terrain": list(terrain),
+                    "effects": effects,
                 },
+                "event_cursor": self._db.execute("SELECT COALESCE(MAX(event_seq),0) FROM world_events").fetchone()[0],
                 "places": places,
+                "portals": portals,
                 "agents": visible_agents,
-                "entities": [self._entity_json(row) for row in entities],
+                "entities": objects,
+                "society": society,
+                "economy": economy,
                 "inventory": inventory,
-                "ascii": rendered.text,
+                "ascii": ascii_text,
                 "events": events,
             }
+
+    def active_participants(self) -> list[str]:
+        """Scheduled cognition belongs to located participant actors, not observers."""
+        with self._lock:
+            return [row[0] for row in self._db.execute(
+                """SELECT a.agent_id FROM agents a JOIN entities e
+                   ON e.world_id=a.world_id AND e.entity_id=a.agent_id
+                   WHERE a.world_id='night-country' AND a.role='PARTICIPANT'
+                     AND e.place_id IS NOT NULL AND e.visibility NOT IN ('MASTER_ONLY','HIDDEN')
+                   ORDER BY a.rowid"""
+            )]
 
     def agent_profile(self, agent_id: str) -> dict[str, str]:
         with self._lock:
@@ -338,6 +411,7 @@ class WorldEngine:
                 "persona": str(row["persona"]),
             }
 
+
     def apply_action(
         self,
         *,
@@ -347,6 +421,7 @@ class WorldEngine:
         idempotency_key: str,
     ) -> dict[str, object]:
         action = self._normalize_action(action)
+        self.reconcile_activities()
         if not idempotency_key or len(idempotency_key) > 160:
             raise ActionRejected("a short idempotency key is required")
         fingerprint = self._fingerprint(
@@ -377,6 +452,9 @@ class WorldEngine:
             agent = self._agent_row("night-country", actor_id)
             actor = self._entity_row("night-country", actor_id)
             kind = str(action["type"])
+            body = json.loads(agent["body_json"])
+            if kind == "WORK_SHIFT" and body["energy"] < 4:
+                raise ActionRejected("recover energy before working another shift")
             summary, visibility = self._execute_action(
                 actor_id=actor_id,
                 actor=actor,
@@ -385,23 +463,108 @@ class WorldEngine:
                 idempotency_key=idempotency_key,
             )
             visibility = self._combined_visibility(visibility, str(actor["visibility"]))
+            stats = self._attributes(actor_id)
+            if kind in ("MOVE", "TRAVERSE"):
+                body["energy"] = max(0, body["energy"] - (0.75 if stats.get("endurance", 0) >= 6 else 1))
+                body["hydration"] = max(0, body["hydration"] - 0.5)
+                body["satiety"] = max(0, body["satiety"] - 0.25)
+                body["hygiene"] = max(0, body["hygiene"] - 0.1)
+            elif kind == "WAIT":
+                body["energy"] = min(100, body["energy"] + 2)
+            elif kind == "WORK_SHIFT":
+                body["energy"] -= 4
+            elif kind == "SPEAK":
+                body["social"] = min(100, body["social"] + 2 + stats.get("charisma", 0) // 4)
+            mood = (
+                ("TIRED", 0.7)
+                if body["energy"] < 30
+                else (
+                    ("ENGAGED", 0.65)
+                    if kind == "SPEAK"
+                    else ("CALM", 0.3)
+                    if kind == "WAIT"
+                    else ("NEUTRAL", 0)
+                )
+            )
+            self._db.execute(
+                "UPDATE agents SET body_json=?, emotion_json=? WHERE world_id=? AND agent_id=?",
+                (
+                    json.dumps(body),
+                    json.dumps({"state": mood[0], "intensity": mood[1]}),
+                    "night-country",
+                    actor_id,
+                ),
+            )
             next_version = current_version + 1
             self._db.execute(
                 "UPDATE worlds SET version=? WHERE world_id='night-country'",
                 (next_version,),
             )
-            return self._insert_event(
+            after = self._entity_row("night-country", actor_id)
+            event = self._insert_event(
                 event_id=f"evt_{uuid4().hex}",
                 world_id="night-country",
                 version=next_version,
                 kind=kind,
                 actor_id=actor_id,
-                payload={"action": action, "summary": summary},
+                payload={
+                    "action": action,
+                    "summary": summary,
+                    "from": {k: actor[k] for k in ("place_id", "x", "y")},
+                    "to": {k: after[k] for k in ("place_id", "x", "y")},
+                },
                 idempotency_key=idempotency_key,
                 fingerprint=fingerprint,
                 visibility=visibility,
                 summary=summary,
             )
+            if kind == "ASSESS_TIE":
+                self._record_assessment(event)
+            self._record_work(actor, kind)
+            if kind in ("WRITE_SIGN", "CRAFT_LANTERN"):
+                self._gain_xp(actor_id, 3)
+            if kind == "SPEAK":
+                self._db.execute(
+                    "UPDATE agents SET last_speech_json=? WHERE world_id=? AND agent_id=?",
+                    (
+                        json.dumps(
+                            {
+                                "text": action["text"],
+                                "event_seq": event["event_seq"],
+                                "place_id": actor["place_id"],
+                                "visibility": visibility,
+                            }
+                        ),
+                        "night-country",
+                        actor_id,
+                    ),
+                )
+                target_id = action.get("target_id")
+                if target_id:
+                    for owner, peer in ((actor_id, target_id), (target_id, actor_id)):
+                        self._db.execute(
+                            """INSERT INTO relationships
+                            (world_id,owner_id,target_id,updated_at,evidence_json) VALUES ('night-country',?,?,?,?)
+                            ON CONFLICT(world_id,owner_id,target_id) DO UPDATE SET
+                            affinity=MIN(1,affinity+0.03),trust=MIN(1,trust+0.01),
+                            updated_at=excluded.updated_at,evidence_json=excluded.evidence_json""",
+                            (
+                                owner,
+                                peer,
+                                event["created_at"],
+                                json.dumps([event["event_id"]]),
+                            ),
+                        )
+            return event
+
+    def event_for_command(self, key):
+        """Internal replay lookup, not a viewer endpoint."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM world_events WHERE world_id='night-country' AND idempotency_key=?",
+                (key,),
+            ).fetchone()
+            return self._event_json(row) if row else None
 
     def record_agent_turn(
         self,
@@ -463,8 +626,66 @@ class WorldEngine:
         actor_x, actor_y = int(actor["x"]), int(actor["y"])
         visibility = "PUBLIC"
 
+        now = datetime.now(timezone.utc)
+        if kind not in ("WAIT", "SPEAK", "FACE") and self._activity(actor_id, now):
+            raise ActionRejected(
+                "finish the current timed activity before another physical action"
+            )
+        if kind in ("READ", "REST"):
+            self._start_activity(actor_id, kind, action.get("duration_seconds"), now)
+            return (
+                f"{actor['name']} started {kind.lower()} for {action['duration_seconds']} seconds.",
+                visibility,
+            )
+
+        if kind in SOCIAL_FIELDS or kind in FIXTURE_FIELDS:
+            if role != "PARTICIPANT" or actor["visibility"] != "PUBLIC":
+                raise ActionRejected("only visible participants can shape the community")
+            if kind in SOCIAL_FIELDS:
+                return self._community_action(action, actor)
+            return self._fixture_action(action, actor)
+
+        if kind in ECONOMY_FIELDS or kind in QUEST_FIELDS:
+            if role != "PARTICIPANT" or actor["visibility"] != "PUBLIC":
+                raise ActionRejected("only public residents may participate in the economy")
+            if kind in ECONOMY_FIELDS:
+                return self._economy_action(action, actor, idempotency_key)
+            return self._quest_action(action, actor)
+
+        if kind == "SPEAK":
+            text = action.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > 500:
+                raise ActionRejected("speech text must be 1 to 500 characters")
+            if "target_id" in action:
+                target = self._target_entity(
+                    world_id, self._required_text(action, "target_id"), role
+                )
+                if (
+                    target["kind"] != "AGENT"
+                    or target["place_id"] != actor_place
+                    or target["entity_id"] == actor_id
+                ):
+                    raise ActionRejected("listener must be another agent at this place")
+                visibility = str(target["visibility"])
+            return f"{actor['name']} says: {text.strip()}", visibility
+
         if kind == "MOVE":
-            x, y = self._int(action.get("x")), self._int(action.get("y"))
+            direction = action.get("direction")
+            if direction is not None:
+                offsets = {
+                    "NORTH": (0, -1),
+                    "EAST": (1, 0),
+                    "SOUTH": (0, 1),
+                    "WEST": (-1, 0),
+                }
+                if not isinstance(direction, str) or direction.upper() not in offsets:
+                    raise ActionRejected(
+                        "direction must be north, east, south, or west"
+                    )
+                dx, dy = offsets[direction.upper()]
+                x, y = actor_x + dx, actor_y + dy
+            else:
+                x, y = self._int(action.get("x")), self._int(action.get("y"))
             place = self._db.execute(
                 "SELECT width, height, terrain_json FROM places WHERE world_id=? AND place_id=?",
                 (world_id, actor_place),
@@ -479,7 +700,27 @@ class WorldEngine:
                 "UPDATE entities SET x=?, y=?, revision=revision+1 WHERE world_id=? AND entity_id=?",
                 (x, y, world_id, actor_id),
             )
+            facing = {
+                (0, -1): "NORTH",
+                (1, 0): "EAST",
+                (0, 1): "SOUTH",
+                (-1, 0): "WEST",
+            }[(x - actor_x, y - actor_y)]
+            self._db.execute(
+                "UPDATE agents SET facing=? WHERE world_id=? AND agent_id=?",
+                (facing, world_id, actor_id),
+            )
             return f"{actor['name']} moved to {x},{y}.", visibility
+
+        if kind == "FACE":
+            direction = self._required_text(action, "direction").upper()
+            if direction not in {"NORTH", "EAST", "SOUTH", "WEST"}:
+                raise ActionRejected("direction must be north, east, south, or west")
+            self._db.execute(
+                "UPDATE agents SET facing=? WHERE world_id=? AND agent_id=?",
+                (direction, world_id, actor_id),
+            )
+            return f"{actor['name']} faced {direction.lower()}.", visibility
 
         if kind == "TRAVERSE":
             portal_id = self._required_text(action, "portal_id")
@@ -531,35 +772,7 @@ class WorldEngine:
                 if not source["is_open"]:
                     raise ActionRejected("container is closed")
             inventory_id = f"inventory:{actor_id}"
-            self._check_capacity(world_id, inventory_id, item, quantity)
-            if quantity == int(item["quantity"]):
-                moved_id = item_id
-                self._db.execute(
-                    """UPDATE entities SET container_id=?, place_id=NULL, x=NULL, y=NULL,
-                       revision=revision+1 WHERE world_id=? AND entity_id=?""",
-                    (inventory_id, world_id, item_id),
-                )
-            else:
-                moved_id = f"itm_{sha256(idempotency_key.encode()).hexdigest()[:16]}"
-                if self._db.execute(
-                    "SELECT 1 FROM entities WHERE world_id=? AND entity_id=?",
-                    (world_id, moved_id),
-                ).fetchone():
-                    raise ActionRejected("split item id already exists")
-                self._db.execute(
-                    "UPDATE entities SET quantity=quantity-?, revision=revision+1 WHERE world_id=? AND entity_id=?",
-                    (quantity, world_id, item_id),
-                )
-                self._db.execute(
-                    """INSERT INTO entities
-                       (world_id, entity_id, kind, name, place_id, x, y, glyph,
-                        visibility, description, state_json, weight_g, volume_ml,
-                        quantity, revision, container_id)
-                       SELECT world_id, ?, kind, name, NULL, NULL, NULL, glyph,
-                              visibility, description, state_json, weight_g, volume_ml,
-                              ?, 1, ? FROM entities WHERE world_id=? AND entity_id=?""",
-                    (moved_id, quantity, inventory_id, world_id, item_id),
-                )
+            self._move_stack(item, inventory_id, quantity, idempotency_key)
             return f"{actor['name']} took {quantity} × {item['name']}.", visibility
 
         if kind == "DROP":
@@ -643,11 +856,13 @@ class WorldEngine:
                 and target["container_id"] == f"inventory:{actor_id}"
             ):
                 location = {"place_id": actor_place, "x": actor_x, "y": actor_y}
-            if location is None or location["place_id"] != actor_place or not self._near(
-                actor_x, actor_y, int(location["x"]), int(location["y"])
-            ):
+            reach = 1 + self._attributes(actor_id).get("perception", 0) // 7
+            if (location is None or location["place_id"] != actor_place
+                or abs(actor_x - location["x"]) + abs(actor_y - location["y"]) > reach):
                 raise ActionRejected("target is not within sight")
             visibility = str(target["visibility"])
+            if target["kind"] in ("SIGN", "LANTERN"):
+                visibility = self._combined_visibility(visibility, "LOCAL")
             return f"{target['name']}: {target['description']}", visibility
 
         if kind == "USE":
@@ -686,8 +901,8 @@ class WorldEngine:
         self._db.execute(
             """INSERT INTO world_events
                (event_id, world_id, world_version, kind, actor_id, payload_json,
-                idempotency_key, fingerprint, visibility, summary, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                idempotency_key, fingerprint, visibility, summary, created_at, local_place_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 event_id,
                 world_id,
@@ -700,6 +915,7 @@ class WorldEngine:
                 visibility,
                 summary,
                 datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+                payload["from"]["place_id"] if visibility == "LOCAL" else None,
             ),
         )
         self._db.execute(
@@ -710,7 +926,63 @@ class WorldEngine:
         ).fetchone()
         return self._event_json(row)
 
-    def _recent_events(self, world_id: str, viewer_id: str, role: str) -> list[dict[str, object]]:
+    def events_after(
+        self, viewer_id: str, after_seq: int = 0, *, limit: int = 50
+    ) -> dict[str, object]:
+        if isinstance(after_seq, bool) or after_seq < 0:
+            raise ActionRejected("event cursor must be a non-negative integer")
+        self.reconcile_activities()
+        if isinstance(limit, bool) or not 1 <= limit <= 200:
+            raise ActionRejected("event page size must be between 1 and 200")
+        with self._lock:
+            viewer = self._agent_row("night-country", viewer_id)
+            role = str(viewer["role"]).upper()
+            place = self._entity_row("night-country", viewer_id)["place_id"]
+            cursor = after_seq
+            visible: list[dict[str, object]] = []
+            while len(visible) < limit:
+                batch_size = min(200, max(50, limit - len(visible)))
+                rows = self._db.execute(
+                    """SELECT * FROM world_events WHERE world_id=? AND event_seq>?
+                       ORDER BY event_seq LIMIT ?""",
+                    ("night-country", cursor, batch_size),
+                ).fetchall()
+                if not rows:
+                    break
+                for row in rows:
+                    cursor = int(row["event_seq"])
+                    if (
+                        role == "MASTER"
+                        or row["visibility"] == "PUBLIC"
+                        or (row["visibility"] == "LOCAL" and row["local_place_id"] == place)
+                        or (
+                            row["visibility"] == "OWNER_ONLY"
+                            and row["actor_id"] == viewer_id
+                        )
+                    ):
+                        visible.append(self._event_json(row))
+                        if len(visible) >= limit:
+                            break
+                if len(visible) >= limit or len(rows) < batch_size:
+                    break
+            more = (
+                self._db.execute(
+                    "SELECT 1 FROM world_events WHERE world_id=? AND event_seq>? LIMIT 1",
+                    ("night-country", cursor),
+                ).fetchone()
+                is not None
+            )
+            version = self._db.execute(
+                "SELECT version FROM worlds WHERE world_id='night-country'"
+            ).fetchone()[0]
+            return {
+                "events": visible,
+                "next_cursor": cursor,
+                "has_more": more,
+                "world_version": version,
+            }
+
+    def _recent_events(self, world_id: str, viewer_id: str, role: str, place: str) -> list[dict[str, object]]:
         if role.upper() == "MASTER":
             rows = self._db.execute(
                 "SELECT * FROM world_events WHERE world_id=? ORDER BY event_seq DESC LIMIT 30",
@@ -719,9 +991,10 @@ class WorldEngine:
         else:
             rows = self._db.execute(
                 """SELECT * FROM world_events WHERE world_id=?
-                   AND (visibility='PUBLIC' OR (visibility='OWNER_ONLY' AND actor_id=?))
+                   AND (visibility='PUBLIC' OR (visibility='OWNER_ONLY' AND actor_id=?)
+                        OR (visibility='LOCAL' AND local_place_id=?))
                    ORDER BY event_seq DESC LIMIT 30""",
-                (world_id, viewer_id),
+                (world_id, viewer_id, place),
             ).fetchall()
         return [self._event_json(row) for row in reversed(rows)]
 
@@ -744,16 +1017,75 @@ class WorldEngine:
         ).fetchall()
         return rows
 
-    def _agent_summaries(self, world_id: str, place_id: str, role: str) -> list[dict[str, object]]:
+    def _agent_summaries(
+        self, world_id: str, place_id: str, role: str, viewer_id: str
+    ) -> list[dict[str, object]]:
         condition = "" if role.upper() == "MASTER" else " AND e.visibility NOT IN ('MASTER_ONLY', 'HIDDEN')"
         rows = self._db.execute(
-            """SELECT a.agent_id, a.role, e.name, e.place_id, e.x, e.y
+            """SELECT a.agent_id, a.role, a.facing, a.body_json, a.emotion_json, a.last_speech_json, e.name, e.place_id, e.x, e.y
                FROM agents a JOIN entities e
                  ON e.world_id=a.world_id AND e.entity_id=a.agent_id
                WHERE a.world_id=? AND e.place_id=?""" + condition + " ORDER BY e.name",
             (world_id, place_id),
         ).fetchall()
-        return [dict(row) for row in rows]
+        result = []
+        for row in rows:
+            item = {
+                key: row[key]
+                for key in ("agent_id", "role", "name", "place_id", "x", "y")
+            }
+            item["facing"] = str(row["facing"])
+            item["active_action"] = self._activity(
+                row["agent_id"], datetime.now(timezone.utc)
+            )
+            mood = json.loads(row["emotion_json"])
+            item["emotion"] = {"state": mood["state"]}
+            speech = json.loads(row["last_speech_json"])
+            item["speech"] = (
+                speech
+                if speech
+                and speech["place_id"] == place_id
+                and (speech["visibility"] == "PUBLIC" or role == "MASTER")
+                else None
+            )
+            if role.upper() == "MASTER" or row["agent_id"] == viewer_id:
+                turn = self._db.execute(
+                    """SELECT event_seq,payload_json FROM world_events WHERE world_id=?
+                    AND actor_id=? AND kind='AGENT_TURN' ORDER BY event_seq DESC LIMIT 1""",
+                    (world_id, row["agent_id"]),
+                ).fetchone()
+                if turn and (
+                    not item["speech"]
+                    or turn["event_seq"] > item["speech"]["event_seq"]
+                ):
+                    item["speech"] = {
+                        "text": json.loads(turn["payload_json"])["speech"],
+                        "event_seq": turn["event_seq"],
+                    }
+                item["body"] = json.loads(row["body_json"])
+                if row["role"] == "PARTICIPANT":
+                    item["rpg"] = self._character_sheet(row["agent_id"])
+                item["emotion"] = mood
+                item["relationships"] = [
+                    {
+                        "agent_id": str(rel["target_id"]),
+                        "trust": float(rel["trust"]),
+                        "affinity": float(rel["affinity"]),
+                    }
+                    for rel in self._db.execute(
+                        """SELECT r.target_id,r.trust,r.affinity FROM relationships r JOIN entities t
+                           ON r.world_id=t.world_id AND r.target_id=t.entity_id WHERE r.world_id=? AND r.owner_id=?
+                           AND (t.visibility='PUBLIC' OR ?='MASTER') ORDER BY r.target_id""",
+                        (world_id, row["agent_id"], role),
+                    )
+                ]
+                item["social_summary"] = {
+                    "visible_relationship_count": len(item["relationships"])
+                }
+            else:
+                item["social_summary"] = {"visibility": "PRIVATE"}
+            result.append(item)
+        return result
 
     def _inventory(self, world_id: str, agent_id: str, role: str) -> list[dict[str, object]]:
         rows = self._db.execute(
@@ -763,7 +1095,7 @@ class WorldEngine:
                ORDER BY name""",
             (world_id, f"inventory:{agent_id}", role.upper()),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [{**dict(row), "unit_value": unit_value(row)} for row in rows]
 
     def _entity_json(self, row: sqlite3.Row) -> dict[str, object]:
         state = json.loads(row["state_json"])
@@ -776,6 +1108,7 @@ class WorldEngine:
             "glyph": str(row["glyph"]),
             "state": state,
             "quantity": int(row["quantity"]),
+            **({"unit_value": unit_value(row)} if row["kind"] == "ITEM" else {}),
             "description": str(row["description"]),
         }
 
@@ -791,9 +1124,13 @@ class WorldEngine:
     def _available_actions(row: sqlite3.Row) -> tuple[str, ...]:
         kind = str(row["kind"])
         if kind == "AGENT":
-            return ("MOVE", "TAKE", "DROP", "PUT", "EXAMINE", "WAIT")
+            return ("MOVE", "FACE", "TAKE", "DROP", "PUT", "EXAMINE", "WAIT")
         if kind == "ITEM":
             return ("TAKE", "EXAMINE")
+        if kind == "SIGN":
+            return ("EXAMINE", "REVISE_SIGN", "DISMANTLE")
+        if kind == "LANTERN":
+            return ("EXAMINE", "SET_LANTERN", "DISMANTLE")
         if kind == "PORTAL":
             return ("OPEN", "CLOSE", "TRAVERSE", "EXAMINE")
         if kind == "CONTAINER":
@@ -820,6 +1157,37 @@ class WorldEngine:
             "x": int(container["x"]),
             "y": int(container["y"]),
         }
+
+    def _move_stack(self, item, destination, quantity, idempotency_key):
+        world_id, item_id = item["world_id"], item["entity_id"]
+        self._check_capacity(world_id, destination, item, quantity)
+        if quantity == int(item["quantity"]):
+            self._db.execute(
+                """UPDATE entities SET container_id=?, place_id=NULL, x=NULL, y=NULL,
+                   revision=revision+1 WHERE world_id=? AND entity_id=?""",
+                (destination, world_id, item_id),
+            )
+        else:
+            moved_id = f"itm_{sha256(idempotency_key.encode()).hexdigest()[:16]}"
+            if self._db.execute(
+                "SELECT 1 FROM entities WHERE world_id=? AND entity_id=?",
+                (world_id, moved_id),
+            ).fetchone():
+                raise ActionRejected("split item id already exists")
+            self._db.execute(
+                "UPDATE entities SET quantity=quantity-?, revision=revision+1 WHERE world_id=? AND entity_id=?",
+                (quantity, world_id, item_id),
+            )
+            self._db.execute(
+                """INSERT INTO entities
+                   (world_id, entity_id, kind, name, place_id, x, y, glyph,
+                    visibility, description, state_json, weight_g, volume_ml,
+                    quantity, revision, container_id)
+                   SELECT world_id, ?, kind, name, NULL, NULL, NULL, glyph,
+                          visibility, description, state_json, weight_g, volume_ml,
+                          ?, 1, ? FROM entities WHERE world_id=? AND entity_id=?""",
+                (moved_id, quantity, destination, world_id, item_id),
+            )
 
     def _check_capacity(
         self, world_id: str, container_id: str, item: sqlite3.Row, quantity: int
@@ -944,6 +1312,8 @@ class WorldEngine:
             "INSERT INTO agents(world_id, agent_id, role, persona) VALUES ('night-country', ?, ?, ?)",
             (agent_id, role, persona),
         )
+        if role == "PARTICIPANT":
+            self._seed_resident(agent_id)
         self._db.execute(
             """INSERT INTO containers
                (world_id, container_id, entity_id, owner_id, place_id,
@@ -951,6 +1321,23 @@ class WorldEngine:
                VALUES ('night-country', ?, NULL, ?, NULL, 12000, 16000, 24, 1)""",
             (f"inventory:{agent_id}", agent_id),
         )
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        peers = self._db.execute(
+            "SELECT agent_id FROM agents WHERE world_id='night-country' AND agent_id<>?",
+            (agent_id,),
+        ).fetchall()
+        for peer in peers:
+            peer_id = str(peer["agent_id"])
+            self._db.execute(
+                """INSERT OR IGNORE INTO relationships(world_id,owner_id,target_id,updated_at)
+                   VALUES ('night-country',?,?,?)""",
+                (agent_id, peer_id, now),
+            )
+            self._db.execute(
+                """INSERT OR IGNORE INTO relationships(world_id,owner_id,target_id,updated_at)
+                   VALUES ('night-country',?,?,?)""",
+                (peer_id, agent_id, now),
+            )
 
     def _insert_portal(
         self,
@@ -1017,6 +1404,10 @@ class WorldEngine:
     def _combined_visibility(*levels: str) -> str:
         if any(level.upper() in {"MASTER_ONLY", "HIDDEN"} for level in levels):
             return "MASTER_ONLY"
+        if "OWNER_ONLY" in levels:
+            return "OWNER_ONLY"
+        if "LOCAL" in levels:
+            return "LOCAL"
         return "PUBLIC"
 
     @staticmethod
@@ -1027,11 +1418,14 @@ class WorldEngine:
     @staticmethod
     def _event_json(row: sqlite3.Row) -> dict[str, object]:
         return {
+            "event_seq": int(row["event_seq"]),
             "event_id": str(row["event_id"]),
+            "world_id": str(row["world_id"]),
             "world_version": int(row["world_version"]),
             "kind": str(row["kind"]),
             "actor_id": str(row["actor_id"]),
             "payload": json.loads(row["payload_json"]),
+            "visibility": str(row["visibility"]),
             "summary": str(row["summary"]),
             "created_at": str(row["created_at"]),
         }
@@ -1087,6 +1481,9 @@ class WorldEngine:
                     agent_id TEXT NOT NULL,
                     role TEXT NOT NULL,
                     persona TEXT NOT NULL,
+                    facing TEXT NOT NULL DEFAULT 'SOUTH',
+                    body_json TEXT NOT NULL DEFAULT '{"energy":100,"hydration":100,"satiety":100,"hygiene":100,"social":100}',
+                    emotion_json TEXT NOT NULL DEFAULT '{"state":"NEUTRAL","intensity":0.0}',
                     PRIMARY KEY(world_id, agent_id),
                     FOREIGN KEY(world_id, agent_id) REFERENCES entities(world_id, entity_id)
                 );
@@ -1131,6 +1528,7 @@ class WorldEngine:
                     idempotency_key TEXT NOT NULL,
                     fingerprint TEXT NOT NULL,
                     visibility TEXT NOT NULL,
+                    local_place_id TEXT,
                     summary TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     UNIQUE(world_id, idempotency_key),
@@ -1150,8 +1548,130 @@ class WorldEngine:
                     PRIMARY KEY(world_id, viewer_id, entity_id),
                     FOREIGN KEY(world_id) REFERENCES worlds(world_id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS memory_items (
+                    memory_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    layer TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    source_event_id TEXT,
+                    source_cursor INTEGER,
+                    provenance_json TEXT NOT NULL,
+                    trust_class TEXT NOT NULL,
+                    visibility TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(owner_id, idempotency_key),
+                    FOREIGN KEY(source_event_id) REFERENCES world_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS memory_owner_layer_idx
+                    ON memory_items(owner_id, layer, source_cursor DESC);
+                CREATE TABLE IF NOT EXISTS memory_terms (
+                    memory_id TEXT REFERENCES memory_items(memory_id) ON DELETE CASCADE,
+                    term TEXT NOT NULL, PRIMARY KEY(memory_id,term));
+                CREATE INDEX IF NOT EXISTS terms_lookup ON memory_terms(term,memory_id);
+                CREATE TABLE IF NOT EXISTS cognition_runs (
+                    run_key TEXT PRIMARY KEY, agent_id TEXT NOT NULL, version INTEGER NOT NULL,
+                    completion TEXT NOT NULL, manifest TEXT NOT NULL, started_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS agent_compute (agent_id TEXT PRIMARY KEY, tier TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS session_inputs (
+                    run_key TEXT PRIMARY KEY REFERENCES cognition_runs(run_key),
+                    request TEXT NOT NULL, system_prompt TEXT NOT NULL, user_prompt TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS session_turns (
+                    seq INTEGER PRIMARY KEY, agent_id TEXT NOT NULL,
+                    run_key TEXT NOT NULL UNIQUE REFERENCES cognition_runs(run_key), turn TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS session_by_agent ON session_turns(agent_id,seq);
+                CREATE TABLE IF NOT EXISTS context_checkpoints (
+                    agent_id TEXT NOT NULL, through_seq INTEGER NOT NULL, covered INTEGER NOT NULL,
+                    summary TEXT NOT NULL, tokens_before INTEGER NOT NULL, reason TEXT NOT NULL,
+                    PRIMARY KEY(agent_id,through_seq));
+                CREATE TABLE IF NOT EXISTS activities (
+                    actor_id TEXT PRIMARY KEY, activity_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
+                    status TEXT NOT NULL, duration INTEGER NOT NULL, elapsed REAL NOT NULL,
+                    since TEXT NOT NULL,resume_at TEXT);
+                CREATE TABLE IF NOT EXISTS conversations (
+                    conversation_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    state TEXT NOT NULL,
+                    last_message_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS conversation_messages (
+                    message_id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    sequence INTEGER NOT NULL,
+                    sender_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(owner_id,idempotency_key),
+                    UNIQUE(conversation_id,sequence),
+                    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id)
+                );
+                CREATE TABLE IF NOT EXISTS relationships (
+                    world_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    trust REAL NOT NULL DEFAULT 0.5,
+                    affinity REAL NOT NULL DEFAULT 0.5,
+                    evidence_json TEXT NOT NULL DEFAULT '[]',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(world_id, owner_id, target_id),
+                    FOREIGN KEY(world_id, owner_id) REFERENCES agents(world_id, agent_id),
+                    FOREIGN KEY(world_id, target_id) REFERENCES agents(world_id, agent_id)
+                );
+                CREATE TABLE IF NOT EXISTS growth_requests (
+                    request_id TEXT PRIMARY KEY,
+                    requester_id TEXT NOT NULL,
+                    origin_place_id TEXT NOT NULL,
+                    requested_depth INTEGER NOT NULL,
+                    max_new_places INTEGER NOT NULL,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    event_seq INTEGER NOT NULL,
+                    result_place_id TEXT,
+                    UNIQUE(requester_id,idempotency_key)
+                );
                 """
             )
+            with self._transaction():
+                if "local_place_id" not in {r["name"] for r in self._db.execute("PRAGMA table_info(world_events)")}:
+                    self._db.execute("ALTER TABLE world_events ADD COLUMN local_place_id TEXT")
+                    for row in self._db.execute("SELECT event_seq,payload_json FROM world_events WHERE visibility='LOCAL'"):
+                        self._db.execute(
+                            "UPDATE world_events SET local_place_id=? WHERE event_seq=?",
+                            (json.loads(row["payload_json"])["from"]["place_id"], row["event_seq"]),
+                        )
+            agent_columns = {
+                str(row["name"])
+                for row in self._db.execute("PRAGMA table_info(agents)")
+            }
+            for column, declaration in (
+                ("last_speech_json", "TEXT NOT NULL DEFAULT 'null'"),
+                ("facing", "TEXT NOT NULL DEFAULT 'SOUTH'"),
+                (
+                    "body_json",
+                    'TEXT NOT NULL DEFAULT \'{"energy":100,"hydration":100,"satiety":100,"hygiene":100,"social":100}\'',
+                ),
+                (
+                    "emotion_json",
+                    'TEXT NOT NULL DEFAULT \'{"state":"NEUTRAL","intensity":0.0}\'',
+                ),
+            ):
+                if column not in agent_columns:
+                    self._db.execute(
+                        f"ALTER TABLE agents ADD COLUMN {column} {declaration}"
+                    )
+            # M0/M1 worlds already have agents, so seed_demo will not run again.
+            if "body_json" not in agent_columns:
+                self._db.execute(
+                    """INSERT OR IGNORE INTO relationships(world_id,owner_id,target_id,updated_at)
+                    SELECT a.world_id,a.agent_id,b.agent_id,? FROM agents a JOIN agents b
+                    ON a.world_id=b.world_id AND a.agent_id!=b.agent_id""",
+                    (datetime.now(timezone.utc).isoformat(),),
+                )
 
     def _transaction(self):
         return _Transaction(self._db, self._lock)

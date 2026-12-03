@@ -1,6 +1,7 @@
 [
   {
     "agent_id": "keisuke",
+    "importance": "core",
     "display_name": "惠介",
     "role": "PARTICIPANT",
     "implementation": "INTERNAL_NPC",
@@ -106,6 +107,7 @@
   },
   {
     "agent_id": "nido",
+    "importance": "core",
     "display_name": "妮朵",
     "role": "PARTICIPANT",
     "implementation": "INTERNAL_NPC",
@@ -526,6 +528,7 @@
   },
   {
     "agent_id": "jill",
+    "importance": "background",
     "display_name": "吉儿",
     "role": "PARTICIPANT",
     "implementation": "INTERNAL_NPC",
