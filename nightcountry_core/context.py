@@ -67,19 +67,9 @@ def compile_context(
     def fits():
         return initial_cost + cost(compact(observation)) <= budget
 
-    x, y = observation["self"]["x"], observation["self"]["y"]
-    observation["local_map"] = {"origin": [x, y], "terrain": [state["place"]["terrain"][y][x]]}
-    # A terrain-only window cannot identify exits. Reserve a small current-place
-    # index before history, prioritizing requested IDs and then nearby exits.
-    exits = [p for p in state.get("portals", []) if p["from_place_id"] == state["place"]["place_id"]]
-    observation["exits"] = []
-    for p in sorted(exits, key=lambda p: (p["portal_id"] not in request and p["to_place_id"] not in request,
-                                           abs(p["x"] - x) + abs(p["y"] - y))):
-        observation["exits"].append({k: p[k] for k in ("portal_id", "to_place_id", "x", "y", "is_open")})
-        if cost(compact(observation["exits"])) > budget // 10 or not fits():
-            observation["exits"].pop()
-            break
-    if session:
+    def fit_history():
+        if not session:
+            return fits()
         observation["compaction_summary"] = session["summary"]
         observation["recent_turns"] = session["recent_turns"]
         for chars, items in ((100, 3), (50, 2), (24, 1)):
@@ -89,14 +79,35 @@ def compile_context(
             observation["recent_turns"] = [
                 excerpt(turn, chars, items) for turn in session["recent_turns"]
             ]
-    if not fits():
-        raise ValueError("required context exceeds configured budget")
-    del observation["local_map"]
-    # Budget the current map before optional history. If the full labeled
-    # rendering is too large, retain a local terrain window with absolute origin.
+        return fits()
+
+    # The labeled map already identifies visible objects, residents and exits.
     observation["ascii"] = state["ascii"]
-    if not fits():
+    if not fit_history():
         del observation["ascii"]
+        x, y = observation["self"]["x"], observation["self"]["y"]
+        terrain = state["place"]["terrain"]
+        observation["local_map"] = {"origin": [x, y], "terrain": [terrain[y][x]]}
+        observation["targets"] = []
+        if not fit_history():
+            raise ValueError("required context exceeds configured budget")
+        exits = {p["portal_id"]: p for p in state.get("portals", [])
+                 if p["from_place_id"] == state["place"]["place_id"]}
+        query = request.casefold()
+        def relevance(entity):
+            dest = exits.get(entity["entity_id"], {}).get("to_place_id")
+            named = any(v and v.casefold() in query for v in (entity["entity_id"], entity["name"], dest))
+            return (not named, entity["entity_id"] not in exits, abs(entity["x"]-x) + abs(entity["y"]-y))
+
+        for entity in sorted(state["entities"], key=relevance):
+            target = {k: entity[k] for k in ("entity_id", "name", "x", "y")}
+            if p := exits.get(entity["entity_id"]):
+                target["to_place_id"] = p["to_place_id"]
+            observation["targets"].append(target)
+            if cost(compact(observation["targets"])) > budget // 10 or not fit_history():
+                observation["targets"].pop()
+                break
+        fit_history()
         for radius in (5, 2, 0):
             left, top = max(0, x - radius), max(0, y - radius)
             observation["local_map"] = {

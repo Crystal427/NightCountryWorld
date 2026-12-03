@@ -41,7 +41,7 @@ class AgentRuntimeTests(unittest.TestCase):
             state = engine.world_state("rhea")
             turns = [{"text":"Old conversation. "*32} for _ in range(8)]
             def build():
-                prompt, manifest = compile_context(state=state,agent_id="rhea",request="Move safely.",
+                prompt, manifest = compile_context(state=state,agent_id="rhea",request="Examine the tin mug.",
                     system_prompt="World map.",recall=[],working=[],conversation=turns,budget=1400)
                 self.assertLessEqual(manifest["tokens_estimated"],1400)
                 return json.loads(prompt.split("):\n",1)[1])
@@ -49,7 +49,10 @@ class AgentRuntimeTests(unittest.TestCase):
             self.assertEqual(state["ascii"],observation["ascii"])
             self.assertLess(len(observation["conversation"]),len(turns))
             state["ascii"] += " " * 10000
-            self.assertTrue(build()["local_map"]["terrain"])
+            fallback = build()
+            self.assertTrue(fallback["local_map"]["terrain"])
+            self.assertEqual("tin_mug", fallback["targets"][0]["entity_id"])
+            self.assertIn("portal-to-archives", [obj["entity_id"] for obj in fallback["targets"]])
 
     def test_context_budget_drops_long_recall_without_losing_authoritative_state(self):
         with tempfile.TemporaryDirectory() as folder:

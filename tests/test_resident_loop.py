@@ -139,11 +139,10 @@ class ResidentLoopTests(unittest.TestCase):
         self.assertGreater(manifest["session_recent_turns"], 0)
         observation = json.loads(self.rows("session_inputs")[-1][3].split("):\n", 1)[1])
         portals = self.world.engine.world_state("rhea")["portals"]
-        self.assertTrue(observation["exits"])
-        self.assertEqual(
-            {p["portal_id"] for p in portals if p["from_place_id"] == "station"},
-            {p["portal_id"] for p in observation["exits"]},
-        )
+        spatial = observation.get("ascii") or json.dumps(observation["targets"])
+        for p in portals:
+            if p["from_place_id"] == "station":
+                self.assertIn(p["portal_id"], spatial)
         self.assertEqual("际" * 2000, self.rows("session_inputs")[0][1])
 
     def test_private_thought_alone_is_not_a_public_utterance(self):
