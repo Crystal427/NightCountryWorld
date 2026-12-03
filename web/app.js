@@ -129,6 +129,7 @@ function renderState(state) {
   if (state.viewer?.agent_id !== (agentSelect.value || 'rhea')) return;
   if (previous?.viewer?.agent_id === state.viewer?.agent_id && previous.world.version > state.world.version) return;
   if (previous?.place?.place_id !== state.place?.place_id || previous?.viewer?.agent_id !== state.viewer?.agent_id) {
+    cameraInitialized = false;
     entityTracks.clear(); emotionTracks.clear(); speechTracks.clear(); effects.clear();
     eventCursor = 0;
   }
@@ -148,6 +149,7 @@ function renderState(state) {
   $('#place-description').textContent = place.description || 'A quiet place under a watchful sky.';
   $('#scene-location-name').textContent = String(place.name || place.place_id || 'UNKNOWN PLACE').toUpperCase();
   renderPlaceTrail(state.places || [], place);
+  document.dispatchEvent(new CustomEvent('worldsnapshot', {detail: state}));
   worldMap.textContent = state.ascii || 'ASP/1.0 projection is not available for this snapshot.';
   $('#agent-name').textContent = selected?.name || viewer.agent_id || 'Unknown agent';
   $('#agent-role').textContent = `${String(selected?.role || viewer.role || 'agent').toLowerCase()} · ${selected?.place_id || place.place_id || 'unknown place'}`;
@@ -180,7 +182,7 @@ function renderState(state) {
   updateCursorFromState(state);
 
   const selectedEntity = worldEntities(state).find((entity) => entity.entity_id === viewer.agent_id);
-  if (!cameraInitialized) {
+  if (!cameraInitialized && !$('#page-town').hidden) {
     const width = Number(place.width) || mapRows[0]?.length || 12;
     const height = Number(place.height) || mapRows.length || 8;
     camera.x = camera.targetX = width * TILE / 2;
@@ -546,7 +548,7 @@ function setupSceneInteractions() {
     moveSelected(Number(button.dataset.dx), Number(button.dataset.dy));
   }));
   document.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if ($('#page-town').hidden || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     // Arrow keys belong to the raw projection and form controls while reading/editing.
     const focus = document.activeElement;
     const mapFocused = focus === worldCanvas || focus?.matches('[data-dx]');

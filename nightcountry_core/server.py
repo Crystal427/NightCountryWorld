@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .creator import CreatorRoutes, TemplateStudio
 from .engine import ActionRejected, WorldEngine
 from .glm import GLMClient, GLMError
 from .runtime import AgentRuntime
@@ -37,7 +38,7 @@ def create_server(
         state["memory"] = {"last_turn_manifest": engine.latest_context(viewer_id)}
         return state
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(CreatorRoutes, BaseHTTPRequestHandler):
         server_version = "NightCountry/0.1"
 
         def log_message(self, format: str, *args: object) -> None:
@@ -45,11 +46,13 @@ def create_server(
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/creator/"):
+                return self._creator("GET", parsed.path)
             if parsed.path == "/":
                 return self._static("index.html")
             if parsed.path.startswith("/static/"):
                 name = parsed.path.removeprefix("/static/")
-                if name in {"app.js", "scene-model.js", "scenery.js", "styles.css"}:
+                if name in {"app.js", "scene-model.js", "scenery.js", "styles.css", "workspace.js", "creator.js", "workspace.css"}:
                     return self._static(name)
                 return self._json({"error": "not found"}, 404)
             if parsed.path == "/api/status":
@@ -191,6 +194,8 @@ def create_server(
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/creator/"):
+                return self._creator("POST", parsed.path)
             try:
                 if self.headers.get_content_type() != "application/json":
                     return self._json({"error":"Content-Type must be application/json"},415)
@@ -415,6 +420,7 @@ def create_server(
     server.daemon_threads = True
     server.engine = engine
     server.scheduler = scheduler
+    server.creator = TemplateStudio(database_path, client)
     server.runtime = runtime
     server.simulation = simulation
     return server
@@ -437,6 +443,7 @@ def main() -> None:
     finally:
         server.simulation.close()
         server.server_close()
+        server.creator.close()
         server.engine.close()
         server.scheduler.close()
 

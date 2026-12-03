@@ -53,6 +53,7 @@ class ServerTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.server.simulation.close()
+        self.server.creator.close()
         self.server.engine.close()
         self.server.scheduler.close()
         self.thread.join(timeout=2)
