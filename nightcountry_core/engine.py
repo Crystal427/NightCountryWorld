@@ -884,6 +884,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
     ) -> dict[str, object]:
         if isinstance(after_seq, bool) or after_seq < 0:
             raise ActionRejected("event cursor must be a non-negative integer")
+        self.reconcile_activities()
         if isinstance(limit, bool) or not 1 <= limit <= 200:
             raise ActionRejected("event page size must be between 1 and 200")
         with self._lock:
