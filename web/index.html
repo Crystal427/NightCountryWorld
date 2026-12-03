@@ -8,86 +8,154 @@
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <div class="page-shell">
+    <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="Night Country home">
           <span class="brand-mark">✳</span>
-          <span>NIGHT COUNTRY<small>AGENT WORLD / LOCAL BUILD</small></span>
+          <span class="brand-copy">NIGHT COUNTRY<small>AGENT WORLD / FIELD LOG 01</small></span>
         </a>
-        <div class="connection"><span class="pulse"></span><span id="connection-status">Connecting to world…</span></div>
+        <div class="topbar-right">
+          <div class="world-clock"><span class="clock-icon">◷</span><span id="scene-clock">AFTER THE LAST TRAIN</span></div>
+          <div class="connection"><span class="pulse"></span><span id="connection-status">Connecting to world…</span></div>
+        </div>
       </header>
 
       <main>
-        <section class="intro">
+        <section class="intro-row">
           <div>
-            <p class="eyebrow">A WORLD THAT KEEPS ITS OWN TIME</p>
-            <h1>The Last Stop</h1>
-            <p class="lede">Rain needles the dark glass. Someone left the station lamps burning.</p>
+            <p class="eyebrow">A WORLD THAT KEEPS ITS OWN TIME <span class="eyebrow-rule"></span> LOCAL SIMULATION</p>
+            <h1>The Last Stop <span class="title-mark">✦</span></h1>
+            <p class="lede" id="place-description">Rain needles the dark glass. Someone left the station lamps burning.</p>
           </div>
-          <div class="world-meta">
-            <span class="meta-label">WORLD REVISION</span>
+          <div class="world-stamp">
+            <span class="stamp-label">WORLD REVISION</span>
             <strong id="world-version">—</strong>
             <span id="world-place">Loading place</span>
           </div>
         </section>
 
-        <section class="workspace" aria-label="Night Country world console">
-          <div class="world-panel panel">
-            <div class="panel-heading">
-              <div><p class="eyebrow">LIVE WORLD</p><h2 id="place-name">The Last Stop</h2></div>
-              <span class="live-tag"><i></i> AUTHORITATIVE STATE</span>
+        <section class="world-layout" aria-label="Night Country world console">
+          <section class="scene-panel panel" aria-label="Live world map">
+            <div class="scene-heading">
+              <div class="scene-place">
+                <span class="eyebrow">LIVE WORLD <span class="live-dot"></span></span>
+                <h2 id="place-name">The Last Stop</h2>
+                <div class="place-trail" id="place-trail" hidden></div>
+              </div>
+              <div class="scene-tools" aria-label="World view controls">
+                <button class="tool-button" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+                <span class="zoom-readout" id="zoom-label">100%</span>
+                <button class="tool-button" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+                <button class="tool-button reset-camera" id="camera-reset" type="button" aria-label="Center camera on selected agent">⌖ <span>RECENTER</span></button>
+              </div>
             </div>
-            <p class="place-description" id="place-description"></p>
-            <div class="map-wrap"><pre id="world-map" aria-label="ASCII world map">Loading map…</pre></div>
-            <div class="map-legend"><span><b class="legend-agent">@</b> your agent</span><span><b>A</b> other agent</span><span><b>*</b> item</span><span><b>O</b> passage</span></div>
-            <div class="movement">
-              <div><p class="eyebrow">MOVE ONE STEP</p><p class="muted">The world engine checks every proposed move.</p></div>
-              <div class="dpad" aria-label="Move selected agent">
+
+            <div class="scene-frame" id="scene-frame">
+              <canvas id="world-canvas" width="1200" height="740" role="img" aria-label="Animated top-down view of the Night Country world"></canvas>
+              <div class="scene-vignette" aria-hidden="true"></div>
+              <div class="scene-location"><span class="location-pin">⌖</span><span id="scene-location-name">THE LAST STOP</span></div>
+              <div class="scene-weather"><span class="weather-glyph">✳</span><span>LIGHT RAIN</span><span class="weather-divider"></span><span id="cycle-label">BLUE HOUR</span></div>
+              <div class="canvas-hint" id="canvas-hint">DRAG TO PAN <b>·</b> SCROLL TO ZOOM <b>·</b> CLICK AN AGENT TO FOLLOW</div>
+              <div id="canvas-fallback" class="canvas-fallback" hidden>Waiting for the world map…</div>
+            </div>
+
+            <div class="scene-caption">
+              <div class="map-legend" aria-label="Map legend">
+                <span><i class="legend-agent"></i> AGENT</span><span><i class="legend-item">✦</i> ITEM</span><span><i class="legend-door">⌑</i> PORTAL</span><span><i class="legend-lamp">✧</i> LIGHT</span>
+              </div>
+            <button class="text-button" id="raw-toggle" type="button" aria-expanded="false">VIEW RAW ASP/1.0 <span>↗</span></button>
+            </div>
+            <pre id="world-map" class="raw-map" hidden aria-label="Raw ASP/1.0 ASCII world projection">Loading map…</pre>
+
+            <div class="move-strip">
+              <div><span class="field-label">MOVE ONE TILE</span><span class="move-hint">The world kernel checks every step · arrow keys also work</span></div>
+              <div class="move-pad" aria-label="Move selected agent">
                 <span></span><button type="button" data-dx="0" data-dy="-1" aria-label="Move north">↑</button><span></span>
-                <button type="button" data-dx="-1" data-dy="0" aria-label="Move west">←</button><span class="dpad-center">·</span><button type="button" data-dx="1" data-dy="0" aria-label="Move east">→</button>
+                <button type="button" data-dx="-1" data-dy="0" aria-label="Move west">←</button><span class="move-center">·</span><button type="button" data-dx="1" data-dy="0" aria-label="Move east">→</button>
                 <span></span><button type="button" data-dx="0" data-dy="1" aria-label="Move south">↓</button><span></span>
               </div>
             </div>
-          </div>
 
-          <aside class="side-column">
-            <section class="panel agent-panel">
-              <div class="panel-heading compact-heading"><div><p class="eyebrow">CREATURE</p><h2>Choose a perspective</h2></div><span class="sparkle">✦</span></div>
-              <label class="field-label" for="agent-select">ACTIVE AGENT</label>
-              <select id="agent-select" aria-label="Choose an agent"></select>
-              <div class="agent-summary"><span class="agent-avatar" id="agent-avatar">R</span><div><strong id="agent-name">Rhea</strong><span id="agent-role">Participant</span></div></div>
-              <div class="inventory-block"><div class="subheading"><span>INVENTORY</span><span id="inventory-count">0</span></div><ul id="inventory-list" class="inventory-list"><li class="empty-state">Nothing carried yet.</li></ul></div>
-              <div class="wake-block"><span class="subheading">NEXT SCHEDULED WAKE</span><p id="next-wake">No wake scheduled</p></div>
-              <div class="step-controls">
-                <button class="secondary-button" id="queue-demo-wakes" type="button">Queue both agents now</button>
-                <button class="primary-button" id="run-due-wakes" type="button">Run due wakes · max 2</button>
-                <p class="model-note">No background agent calls. Each model turn runs only after you click Run.</p>
-                <p id="wake-step-status" role="status" aria-live="polite"></p>
-              </div>
+            <div class="scene-bottomline">
+              <div class="revision-line"><span>AUTHORITATIVE STATE</span><i></i><span id="state-timestamp">SNAPSHOT IN SYNC</span></div>
+              <div class="follow-pill"><span class="follow-indicator"></span><span id="follow-label">FOLLOWING RHEA</span></div>
+            </div>
+          </section>
+
+          <aside class="inspector panel" aria-label="Agent inspector">
+            <div class="inspector-heading">
+              <div><p class="eyebrow">FIELD INSPECTOR</p><h2>At the station</h2></div>
+              <button class="tool-button" type="button" id="inspector-toggle" aria-expanded="true" aria-controls="inspector-body" aria-label="Toggle agent inspector">−</button>
+            </div>
+            <div id="inspector-body">
+            <label class="field-label" for="agent-select">OBSERVE AGENT</label>
+            <select id="agent-select" aria-label="Choose an agent"></select>
+
+            <div class="agent-card">
+              <div class="agent-avatar-wrap"><span class="agent-avatar" id="agent-avatar">R</span><i class="agent-live"></i></div>
+              <div class="agent-title"><strong id="agent-name">Rhea</strong><span id="agent-role">Traveler · Participant</span></div>
+              <button class="icon-button" id="follow-toggle" type="button" aria-pressed="true" title="Follow selected agent">⌖</button>
+            </div>
+            <div class="agent-mood" id="agent-mood"><span class="mood-glyph">☾</span><span id="agent-mood-text">QUIETLY OBSERVING</span><span class="mood-dot"></span></div>
+            <div class="vitals" id="agent-vitals" hidden aria-label="Agent body status"></div>
+
+            <section class="inventory-section">
+              <div class="section-label"><span>INVENTORY</span><span class="count-chip" id="inventory-count">0</span></div>
+              <ul id="inventory-list" class="inventory-list"><li class="empty-state">Nothing carried yet.</li></ul>
             </section>
 
-            <section class="panel agent-panel">
-              <div class="panel-heading compact-heading"><div><p class="eyebrow">TURN CONSOLE</p><h2>Give them a reason</h2></div><span class="sparkle">✧</span></div>
-              <p class="muted">The agent sees only its current observation. The rule kernel has final say over every action.</p>
+            <section class="inspector-controls">
+              <div class="section-label"><span>WORLD CONTROL</span><span class="control-live" id="simulation-state">MANUAL</span></div>
+              <div id="simulation-controls" class="simulation-controls" hidden>
+                <div class="budget-row"><label for="model-budget">MODEL CALL BUDGET</label><input id="model-budget" type="number" min="1" max="20" value="6"></div>
+                <div class="control-button-row"><button id="simulation-start" class="primary-button" type="button">Start bounded run <span>↗</span></button><button id="simulation-pause" class="secondary-button" type="button">Pause</button></div>
+                <div class="step-row"><label for="step-budget">STEP TURNS</label><input id="step-budget" type="number" min="1" max="2" value="1"><button id="simulation-step" class="quiet-button" type="button">Step once</button></div>
+                <p class="control-note" id="budget-status">Simulation starts paused. A finite call budget is required.</p>
+              </div>
+              <div id="wake-controls" class="wake-controls">
+                <div class="wake-status"><span class="wake-spark">✦</span><div><span class="field-label">NEXT SCHEDULED WAKE</span><strong id="next-wake">No wake scheduled</strong></div></div>
+                <div class="wake-buttons"><button id="queue-demo-wakes" class="secondary-button" type="button">Queue both agents</button><button id="run-due-wakes" class="primary-button" type="button">Run due wakes <span>↗</span></button></div>
+                <p class="control-note">No background model calls. Each turn runs only when you choose.</p>
+              </div>
+              <p id="wake-step-status" class="control-feedback" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="turn-console">
+              <div class="section-label"><span>TURN CONSOLE</span><span class="console-mark">● READY</span></div>
+              <p class="console-prompt">Give them a reason to stay.</p>
               <form id="turn-form">
-                <label class="field-label" for="turn-input">WHAT SHOULD THEY DO?</label>
+                <label class="sr-only" for="turn-input">Prompt for the selected agent</label>
                 <textarea id="turn-input" maxlength="2000" rows="3" placeholder="Ask Rhea to check the supply chest…" required></textarea>
-                <button class="primary-button" id="turn-submit" type="submit"><span>Run agent turn</span><span>↗</span></button>
+                <div class="turn-submit-row"><label class="message-mode" for="conversation-mode"><input id="conversation-mode" type="checkbox"><span>Send a message</span></label><button class="primary-button" id="turn-submit" type="submit"><span>Run agent turn</span><span>↗</span></button></div>
               </form>
               <div id="agent-reply" class="agent-reply" hidden></div>
               <p class="model-note" id="model-note">Checking GLM connection…</p>
             </section>
+            </div>
           </aside>
         </section>
 
-        <section class="panel timeline-panel">
-          <div class="panel-heading compact-heading"><div><p class="eyebrow">APPEND-ONLY WORLD EVENTS</p><h2>What has happened</h2></div><span class="timeline-count" id="event-count">0 EVENTS</span></div>
+        <section class="chronicle panel">
+          <div class="chronicle-heading">
+            <div><p class="eyebrow">THE THREADS THAT REMAIN</p><h2>Memories &amp; events</h2></div>
+            <div class="chronicle-actions"><button class="text-button active" id="events-tab" type="button">WORLD EVENTS</button><button class="text-button" id="memories-tab" type="button">MEMORIES <span class="optional-tag">M2+</span></button></div>
+          </div>
+          <div class="chronicle-meta"><span id="chronicle-caption">APPEND-ONLY WORLD EVENTS</span><span class="timeline-count" id="event-count">0 EVENTS</span></div>
           <ol id="event-list" class="event-list"><li class="empty-state">The night is just beginning.</li></ol>
+          <div id="memory-panel" class="memory-panel" hidden>
+            <div class="memory-toolbar"><span>PRIVATE CONTEXT · FILTERED FOR <b id="memory-viewer">RHEA</b></span><button class="text-button" id="load-memories" type="button">RETRIEVE MEMORIES ↗</button></div>
+            <p id="memory-status" class="memory-status">Memory is context, not world state.</p>
+            <ul id="memory-list" class="memory-list"></ul>
+          </div>
         </section>
+
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
       </main>
-      <footer><span>NIGHT COUNTRY / M0–M1 PROTOTYPE</span><span>Local-first · SQLite-backed · GLM-powered</span></footer>
+
+      <footer><span>NIGHT COUNTRY / WORLD FIELD NOTES</span><span>LOCAL-FIRST <i></i> SQLITE-BACKED <i></i> GLM-POWERED</span></footer>
     </div>
+    <script src="/static/scene-model.js" defer></script>
+    <script src="/static/scenery.js" defer></script>
     <script src="/static/app.js" defer></script>
   </body>
 </html>

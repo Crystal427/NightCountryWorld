@@ -37,7 +37,7 @@ def create_server(
                 return self._static("index.html")
             if parsed.path.startswith("/static/"):
                 name = parsed.path.removeprefix("/static/")
-                if name in {"app.js", "styles.css"}:
+                if name in {"app.js", "scene-model.js", "scenery.js", "styles.css"}:
                     return self._static(name)
                 return self._json({"error": "not found"}, 404)
             if parsed.path == "/api/status":
