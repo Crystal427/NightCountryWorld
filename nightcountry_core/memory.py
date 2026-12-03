@@ -138,7 +138,7 @@ class MemoryRules:
                 self._db.execute(
                     """DELETE FROM memory_items WHERE owner_id=? AND layer='WORKING'
                     AND rowid NOT IN (SELECT rowid FROM memory_items WHERE owner_id=? AND layer='WORKING'
-                                      ORDER BY rowid DESC LIMIT 8)""",
+                                      ORDER BY source_cursor DESC, rowid DESC LIMIT 8)""",
                     (owner_id, owner_id),
                 )
             return self._memory_json(row)
