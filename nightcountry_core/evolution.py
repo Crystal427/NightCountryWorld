@@ -150,7 +150,8 @@ class Evolution:
                 engine = WorldEngine(Path(folder) / "shadow.db")
                 try:
                     engine.seed_demo()
-                    subject = proposal["subject"]
+                    # The fixture tests routine rules, not that the live actor exists in a demo save.
+                    subject = engine.active_participants()[0]
                     state = engine.world_state(subject)
                     action = {
                         "balanced": {"type": "WAIT"},

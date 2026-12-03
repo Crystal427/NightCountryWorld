@@ -32,6 +32,7 @@ class ServerTests(unittest.TestCase):
     def test_sse_write_timeout_is_set_before_headers_and_closes_stream(self):
         from nightcountry_core.server import SSE_WRITE_TIMEOUT
         handler = self.server.RequestHandlerClass.__new__(self.server.RequestHandlerClass)
+        handler.world = self.server.worlds["station"]
         handler.connection = Mock()
         def stall(*_):
             handler.connection.settimeout.assert_called_once_with(SSE_WRITE_TIMEOUT)

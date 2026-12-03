@@ -15,6 +15,8 @@
     window.scrollTo(0,0);
     if(page==='creator') studio.enter();
     if(page==='agents' && owner.value) void notebook();
+    $('#access-bar').hidden=!['tools','ops'].includes(page);
+    if(!$('#access-bar').hidden) void accessStatus();
     if(page==='tools') void loadTools();
     if(page==='ops') void loadOps();
     if(page==='town' && currentState && !cameraInitialized) renderState(currentState);
@@ -52,7 +54,7 @@
   };
   function snapshot(s) {
     updateTravel(s);
-    const prior=owner.value, agents=visibleAgents(s);
+    const prior=owner.value, agents=workspaceRoster.length ? workspaceRoster : visibleAgents(s);
     owner.replaceChildren(...agents.map(a=>new Option(a.name||a.agent_id,a.agent_id)));
     if(agents.some(a=>a.agent_id===prior)) owner.value=prior;
     else owner.value=s.viewer.agent_id;
@@ -90,6 +92,31 @@
   // Authentication, if configured, is supplied by a trusted same-origin deployment.
   // Never pass selected viewer IDs as credentials or put bearer secrets in browser storage.
   const api=(path,body)=>request('/api/v1/'+path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
+  async function accessStatus(){
+    let subject;
+    try {subject=(await api('session')).subject;} catch {}
+    $('#access-status').textContent = subject ? 'Control identity · '+subject : 'Control access · not connected';
+    $('#access-disconnect').hidden=!subject;$('#access-form').hidden=!!subject;
+  }
+  $('#access-form').onsubmit=async e=>{
+    e.preventDefault();const input=$('#access-secret'), value=input.value;input.value='';
+    try {
+      await api('session/connect',{pairing_code:value});
+      await accessStatus(); if(!$('#page-tools').hidden) await loadTools();else await loadOps();
+    } catch(err){$('#access-status').textContent=reason(err,'Control access');}
+  };
+  $('#access-disconnect').onclick=async()=>{
+    try { await api('session/disconnect',{}); location.reload(); }
+    catch(err){$('#access-status').textContent=err.message;}
+  };
+  $('#proposal-create').onsubmit=async e=>{
+    e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
+    try {
+      const result=await api('evolution/propose',{candidate:{style:$('#candidate-style').value,wake_minutes:Number($('#candidate-wake').value)},idempotency_key:makeIdempotencyKey('routine')});
+      $('#proposal-id').value=result.result?.id || result.id;await inspect();
+    } catch(err){$('#proposal').textContent=reason(err,'Evolution proposal');}
+    finally{b.disabled=false;}
+  };
   let mayResearch=false,reportBusy=false;
   const researchButton=()=>{$('#research-submit').disabled=!mayResearch||reportBusy;};
   async function loadTools(){

@@ -136,8 +136,17 @@ class ControlStore:
                 ).fetchone()
             )
 
+    def participant(self, subject):
+        if not isinstance(subject, str):
+            return False
+        with self.db() as db:
+            return bool(db.execute("""SELECT 1 FROM agents a JOIN entities e
+                ON e.world_id=a.world_id AND e.entity_id=a.agent_id
+                WHERE a.world_id='night-country' AND a.agent_id=? AND a.role='PARTICIPANT'
+                AND e.place_id IS NOT NULL AND e.visibility NOT IN ('HIDDEN','MASTER_ONLY')""",(subject,)).fetchone())
+
     def issue(self, subject, ttl):
-        check(subject in ("rhea", "mara"), "unknown participant")
+        check(self.participant(subject), "unknown participant")
         check(type(ttl) is int and 60 <= ttl <= 86400, "ttl_seconds must be 60..86400")
         token = secrets.token_urlsafe(32)
         with self.db(write=True) as db:
@@ -159,7 +168,7 @@ class ControlStore:
         )
 
     def grant(self, subject, cap, ttl):
-        check(subject in ("rhea", "mara"), "unknown participant")
+        check(self.participant(subject), "unknown participant")
         check(
             type(ttl) is int and 0 <= ttl <= 86400,
             "grant lifetime must be 0..86400 seconds",

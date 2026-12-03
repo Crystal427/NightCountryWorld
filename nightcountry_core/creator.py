@@ -330,7 +330,7 @@ class CreatorRoutes:
             return self._json({"error": "Template route not found."}, 404)
         key, op = match.groups()
         try:
-            studio = self.server.creator
+            studio = self.world.creator
             if method == "GET" and not op:
                 return self._json(studio.view(key) if key else studio.catalog())
             if (

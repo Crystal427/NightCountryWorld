@@ -11,13 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .creator import CreatorRoutes, TemplateStudio
-from .engine import ActionRejected, WorldEngine
+from .browser_access import BrowserRoutes
+from .creator import CreatorRoutes
+from .world_host import WorldHost
+from .engine import ActionRejected
 from .glm import GLMClient, GLMError
-from .runtime import AgentRuntime
-from .scheduler import SQLiteScheduler
-from .simulation import SimulationController
-from .operations import Operations
 from .control import PolicyError
 
 
@@ -30,7 +28,11 @@ class LoopbackIPv6Server(ThreadingHTTPServer):
 
 
 def create_server(
-    *, host: str = "127.0.0.1", port: int = 8000, database_path: str | Path = "data/night_country.sqlite3"
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    database_path: str | Path = "data/night_country.sqlite3",
+    lanternflower_path: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     # This API trusts a local operator. Validate before creating a database or
     # worker and bind the validated literal, not a re-resolvable hostname.
@@ -40,40 +42,73 @@ def create_server(
         raise ValueError("host must be a loopback address or localhost") from None
     if not address.is_loopback:
         raise ValueError("host must be a loopback address or localhost")
-    engine = WorldEngine(database_path)
-    engine.seed_demo()
-    scheduler = SQLiteScheduler(database_path)
-    client = GLMClient()
-    runtime = AgentRuntime(engine, client, scheduler)
-    simulation = SimulationController(database_path, runtime, scheduler)
-    ops=Operations(database_path,engine,client,simulation)
-    runtime.evolution=ops.evolution
-    runtime.circuit_paused=ops.store.paused
+    if (
+        lanternflower_path
+        and Path(lanternflower_path).resolve() == Path(database_path).resolve()
+    ):
+        raise ValueError("Each world requires a separate database.")
+    station = WorldHost("station", database_path)
+    worlds = {"station": station}
+    if lanternflower_path:
+        try:
+            worlds["lanternflower"] = WorldHost("lanternflower", lanternflower_path)
+        except Exception:
+            station.close()
+            raise
 
-    def state_for(viewer_id: str) -> dict[str, object]:
-        state = runtime.world_state_for(viewer_id)
-        state["simulation"] = simulation.state()
-        state["clock"] = simulation.clock()
-        state["memory"] = {"last_turn_manifest": engine.latest_context(viewer_id)}
-        return state
-
-    class Handler(CreatorRoutes, BaseHTTPRequestHandler):
+    class Handler(BrowserRoutes, CreatorRoutes, BaseHTTPRequestHandler):
         server_version = "NightCountry/0.1"
 
         def log_message(self, format: str, *args: object) -> None:
             return
 
-        def do_GET(self) -> None:
+        def _world_path(self):
             parsed = urlparse(self.path)
+            self.world = station
+            if parsed.path.startswith("/worlds/"):
+                _, _, key, rest = (parsed.path.split("/", 3) + [""])[:4]
+                if key not in worlds:
+                    self._json({"error": "Unknown world"}, 404)
+                    return None
+                self.world = worlds[key]
+                parsed = parsed._replace(path="/" + rest)
+            return parsed
+
+        def do_GET(self) -> None:
+            parsed = self._world_path()
+            if parsed is None:
+                return
+            engine, runtime, client = (
+                self.world.engine,
+                self.world.runtime,
+                self.world.client,
+            )
+            state_for = self.world.state_for
+            if parsed.path == "/api/workspace":
+                return self._json(
+                    {
+                        "active": self.world.key,
+                        "worlds": [w.description() for w in worlds.values()],
+                    }
+                )
             if parsed.path.startswith("/api/creator/"):
                 return self._creator("GET", parsed.path)
             if parsed.path.startswith("/api/v1/"):
-                return self._control("GET",parsed,None)
+                return self._control("GET", parsed, None)
             if parsed.path == "/":
                 return self._static("index.html")
             if parsed.path.startswith("/static/"):
                 name = parsed.path.removeprefix("/static/")
-                if name in {"app.js", "scene-model.js", "scenery.js", "styles.css", "workspace.js", "creator.js", "workspace.css"}:
+                if name in {
+                    "app.js",
+                    "catalog.js",
+                    "scene-model.js",
+                    "scenery.js",
+                    "styles.css",
+                    "workspace.js",
+                    "creator.js",
+                    "workspace.css",
+                }:
                     return self._static(name)
                 return self._json({"error": "not found"}, 404)
             if parsed.path == "/api/status":
@@ -86,7 +121,9 @@ def create_server(
                     }
                 )
             if parsed.path == "/api/state":
-                viewer_id = parse_qs(parsed.query).get("viewer", ["rhea"])[0]
+                viewer_id = parse_qs(parsed.query).get(
+                    "viewer", [self.world.default_viewer]
+                )[0]
                 try:
                     state = state_for(viewer_id)
                 except ActionRejected as error:
@@ -94,7 +131,7 @@ def create_server(
                 return self._json(state)
             if parsed.path == "/api/events":
                 params = parse_qs(parsed.query)
-                viewer_id = params.get("viewer", ["rhea"])[0]
+                viewer_id = params.get("viewer", [self.world.default_viewer])[0]
                 try:
                     if "after_seq" not in params:
                         return self._json(
@@ -214,21 +251,34 @@ def create_server(
             return self._json({"error": "not found"}, 404)
 
         def do_POST(self) -> None:
-            parsed = urlparse(self.path)
+            parsed = self._world_path()
+            if parsed is None:
+                return
+            engine, runtime, simulation = (
+                self.world.engine,
+                self.world.runtime,
+                self.world.simulation,
+            )
+            state_for = self.world.state_for
             if parsed.path.startswith("/api/creator/"):
                 return self._creator("POST", parsed.path)
             try:
                 if self.headers.get_content_type() != "application/json":
-                    return self._json({"error":"Content-Type must be application/json"},415)
+                    return self._json(
+                        {"error": "Content-Type must be application/json"}, 415
+                    )
                 body = self._read_json()
                 if parsed.path.startswith("/api/v1/"):
-                    return self._control("POST",parsed,body)
+                    return self._control("POST", parsed, body)
                 if parsed.path == "/api/actions":
                     expected_version = body.get("expected_version")
                     if expected_version is not None and (
-                        isinstance(expected_version, bool) or not isinstance(expected_version, int)
+                        isinstance(expected_version, bool)
+                        or not isinstance(expected_version, int)
                     ):
-                        return self._json({"error": "expected_version must be an integer"}, 400)
+                        return self._json(
+                            {"error": "expected_version must be an integer"}, 400
+                        )
                     event = runtime.apply_action(
                         actor_id=str(body.get("actor_id", "")),
                         action=body.get("action"),
@@ -349,7 +399,9 @@ def create_server(
                             "created": message["created"],
                             "message": message["message"],
                             "turn": turn,
-                            "conversation": engine.conversation(agent_id, viewer_id, newest=True),
+                            "conversation": engine.conversation(
+                                agent_id, viewer_id, newest=True
+                            ),
                         }
                     )
                 return self._json({"error": "not found"}, 404)
@@ -365,17 +417,15 @@ def create_server(
                 print(f"Night Country request failed: {type(error).__name__}")
                 return self._json({"error": "internal server error"}, 500)
 
-        def _control(self,method,parsed,body):
+        def _control(self, method, parsed, body):
             try:
-                result=ops.route(method,parsed.path.removeprefix("/api/v1/"),parsed.query,body,
-                                 self.headers.get("Authorization"))
-                return self._json(result)
+                return self._browser_control(method, parsed, body)
             except PolicyError as exc:
-                return self._json({"error":str(exc)},exc.status)
-            except (ValueError,TypeError):
-                return self._json({"error":"invalid operation arguments"},400)
+                return self._json({"error": str(exc)}, exc.status)
+            except (ValueError, TypeError):
+                return self._json({"error": "invalid operation arguments"}, 400)
             except Exception:
-                return self._json({"error":"operation unavailable"},503)
+                return self._json({"error": "operation unavailable"}, 503)
 
         def _read_json(self) -> dict[str, object]:
             try:
@@ -395,7 +445,9 @@ def create_server(
                 data = path.read_bytes()
             except OSError:
                 return self._json({"error": "application asset not found"}, 404)
-            content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            content_type = (
+                mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            )
             self.send_response(200)
             self.send_header("Content-Type", f"{content_type}; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -404,6 +456,7 @@ def create_server(
             self.wfile.write(data)
 
         def _event_stream(self, viewer_id: str, cursor: int) -> None:
+            engine = self.world.engine
             if cursor < 0:
                 return self._json({"error": "after_seq must be non-negative"}, 400)
             self.connection.settimeout(SSE_WRITE_TIMEOUT)
@@ -444,25 +497,30 @@ def create_server(
             except OSError:
                 return
 
-        def _json(self, value: object, status: int = 200) -> None:
+        def _json(self, value: object, status: int = 200, *, cookie=None) -> None:
             data = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control","no-store")
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 
     server_type = LoopbackIPv6Server if address.version == 6 else ThreadingHTTPServer
-    server = server_type((str(address), port), Handler)
+    try:
+        server = server_type((str(address), port), Handler)
+    except Exception:
+        for world in worlds.values():
+            world.close()
+        raise
     server.daemon_threads = True
-    server.engine = engine
-    server.scheduler = scheduler
-    server.creator = TemplateStudio(database_path, client)
-    server.runtime = runtime
-    server.simulation = simulation
-    server.ops=ops
+    server.worlds = worlds
+    # Preserve the original single-world embedding interface.
+    for service in ("engine", "scheduler", "creator", "runtime", "simulation", "ops"):
+        setattr(server, service, getattr(station, service))
     return server
 
 
@@ -471,21 +529,35 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", default="data/night_country.sqlite3")
+    parser.add_argument(
+        "--lanternflower-db", help="optional separate Lanternflower save"
+    )
+    parser.add_argument(
+        "--single-world", action="store_true", help="serve only the --db save"
+    )
     args = parser.parse_args()
-    server = create_server(host=args.host, port=args.port, database_path=args.db)
+    db = Path(args.db)
+    novel = (
+        None
+        if args.single_world
+        else (args.lanternflower_db or db.with_name(db.stem + "-lanternflower.sqlite3"))
+    )
+    server = create_server(
+        host=args.host, port=args.port, database_path=args.db, lanternflower_path=novel
+    )
     print(f"Night Country is ready at http://{args.host}:{args.port}")
     if not GLMClient().is_configured:
-        print("GLM agent turns are disabled; set GLM_API_KEY in the server environment.")
+        print(
+            "GLM agent turns are disabled; set GLM_API_KEY in the server environment."
+        )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping Night Country.")
     finally:
-        server.simulation.close()
         server.server_close()
-        server.creator.close()
-        server.engine.close()
-        server.scheduler.close()
+        for instance in server.worlds.values():
+            instance.close()
 
 
 if __name__ == "__main__":

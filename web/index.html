@@ -14,7 +14,7 @@
           <span class="brand-mark">✳</span>
           <span class="brand-copy">NIGHT COUNTRY<small>WORLD WORKSPACE</small></span>
         </a>
-<p class="rail-kicker">WORKSPACE</p><nav aria-label="Workspace pages"><a class="nav-link" href="#town"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v11H3z M9 21v-8h6v8"/></svg>Live Town</a><a class="nav-link" href="#creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 18l9 4 9-4"/></svg>World Creator</a><a class="nav-link" href="#agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a6 6 0 0 1 12 0v2 M15 6h7 M15 10h7 M17 14h5"/></svg>Agents & Memory</a><a class="nav-link" href="#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15"/></svg>Tools & Research</a><a class="nav-link" href="#ops"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l3-8 4 14 3-8h5"/></svg>Evolver & Ops</a></nav><div class="rail-foot"><i></i>Local world workspace</div></aside>
+<label class="world-switch-label" for="world-switch">WORLD SAVE</label><select id="world-switch" aria-label="Choose world save"></select><p class="rail-kicker">WORKSPACE</p><nav aria-label="Workspace pages"><a class="nav-link" href="#town"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v11H3z M9 21v-8h6v8"/></svg>Live Town</a><a class="nav-link" href="#creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l9-4 9 4-9 4z M3 12l9 4 9-4 M3 18l9 4 9-4"/></svg>World Creator</a><a class="nav-link" href="#agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a6 6 0 0 1 12 0v2 M15 6h7 M15 10h7 M17 14h5"/></svg>Agents & Memory</a><a class="nav-link" href="#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15"/></svg>Tools & Research</a><a class="nav-link" href="#ops"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l3-8 4 14 3-8h5"/></svg>Evolver & Ops</a></nav><div class="rail-foot"><i></i>Local world workspace</div></aside>
     <div class="app-shell">
       <header class="topbar">
 <div class="crumb">Workspace <span>/</span> <strong id="page-name">Live Town</strong></div>        <div class="topbar-right">
@@ -28,7 +28,7 @@
         <section class="intro-row">
           <div>
             <p class="eyebrow">A WORLD THAT KEEPS ITS OWN TIME <span class="eyebrow-rule"></span> LOCAL SIMULATION</p>
-            <h1>The Last Stop <span class="title-mark">✦</span></h1>
+            <h1><span id="world-title">The Last Stop</span> <span class="title-mark">✦</span></h1>
             <p class="lede" id="place-description">Rain needles the dark glass. Someone left the station lamps burning.</p>
           </div>
           <div class="world-stamp">
@@ -58,7 +58,7 @@
               <canvas id="world-canvas" width="1200" height="740" tabindex="0" role="img" aria-label="Animated top-down view of the Night Country world; arrow keys move the selected agent"></canvas>
               <div class="scene-vignette" aria-hidden="true"></div>
               <div class="scene-location"><span class="location-pin">⌖</span><span id="scene-location-name">THE LAST STOP</span></div>
-              <div class="scene-weather"><span class="weather-glyph">✳</span><span>LIGHT RAIN</span><span class="weather-divider"></span><span id="cycle-label">BLUE HOUR</span></div>
+              <div class="scene-weather"><span class="weather-glyph">✳</span><span id="scene-weather-name">LIGHT RAIN</span><span class="weather-divider"></span><span id="cycle-label">BLUE HOUR</span></div>
               <div class="canvas-hint" id="canvas-hint">DRAG TO PAN <b>·</b> SCROLL TO ZOOM <b>·</b> CLICK AN AGENT TO FOLLOW</div>
               <div id="canvas-fallback" class="canvas-fallback" hidden>Waiting for the world map…</div>
             </div>
@@ -89,7 +89,7 @@
 
           <aside class="inspector panel" aria-label="Agent inspector">
             <div class="inspector-heading">
-              <div><p class="eyebrow">FIELD INSPECTOR</p><h2>At the station</h2></div>
+              <div><p class="eyebrow">FIELD INSPECTOR</p><h2>Field observer</h2></div>
               <button class="tool-button" type="button" id="inspector-toggle" aria-expanded="true" aria-controls="inspector-body" aria-label="Toggle agent inspector">−</button>
             </div>
             <div id="inspector-body">
@@ -185,6 +185,7 @@
           <div class="studio-grid"><section class="work-card"><p class="eyebrow">01 / NOTEBOOK</p><h2>Memory notebook</h2><p class="hint" id="notebook-status" role="status"></p><label for="notebook-file">Topic</label><select id="notebook-file"></select><pre class="document" id="notebook-text"></pre></section>
           <section class="work-card"><p class="eyebrow">02 / RECALL</p><h2>Retrieve memories</h2><form id="recall-form"><label for="recall-query">Search terms</label><input id="recall-query" placeholder="e.g. the archives"><label for="recall-layer">Memory layer</label><select id="recall-layer"><option value="">All layers</option><option>WORKING</option><option>EPISODIC</option><option>SEMANTIC</option><option>REFLECTION</option><option>DURABLE</option></select><button class="primary-button">Retrieve</button></form><p class="feedback" id="recall-status" role="status"></p><ul class="records" id="recall-results"></ul></section></div>
         </article>
+        <section class="access-bar studio-bar" id="access-bar" hidden aria-label="Control access"><span id="access-status">Control access</span><form id="access-form"><label for="access-secret">One-time pairing code</label> <input type="password" id="access-secret" maxlength="512" required autocomplete="off" placeholder="Code from local operator"> <button class="secondary-button">Connect</button></form><button id="access-disconnect" class="quiet-button" hidden>Disconnect</button></section>
         <article id="page-tools" class="workpage" hidden>
           <div class="page-intro"><p class="eyebrow">CAPABILITIES / EVIDENCE</p><h1>Tools &amp; Research</h1><p>Inspect granted tools and build a cited report from available sources.</p></div>
           <div class="studio-grid"><section class="work-card"><div class="card-heading"><h2>Granted tools</h2><button id="tools-refresh" class="quiet-button">Refresh</button></div><p id="tools-status" class="feedback" role="status"></p><ul class="records" id="tools-list"></ul></section>
@@ -193,13 +194,14 @@
         <article id="page-ops" class="workpage" hidden>
           <div class="page-intro"><p class="eyebrow">CONTROL ROOM / OPERATIONS</p><h1>Evolver &amp; Ops</h1><p>Inspect runtime health, audit events, and the gates for a policy revision.</p></div>
           <div class="studio-bar"><b>Runtime overview</b><button id="ops-refresh" class="quiet-button">Refresh</button></div><div class="ops-grid"><section class="work-card"><p class="eyebrow">SERVICE</p><h2>Health</h2><pre class="document" id="ops-health"></pre></section><section class="work-card"><p class="eyebrow">OPERATOR</p><h2>Metrics</h2><pre class="document" id="ops-metrics"></pre></section><section class="work-card"><p class="eyebrow">PARTICIPANT</p><h2>Active policy</h2><pre class="document" id="ops-policy"></pre></section></div>
-          <div class="studio-grid"><section class="work-card"><p class="eyebrow">CHANGE CONTROL</p><h2>Evolution gates</h2><form id="evolution-form"><label for="proposal-id">Proposal ID</label><input id="proposal-id" required placeholder="Inspect a saved proposal"><button class="secondary-button">Inspect proposal</button></form><pre class="document" id="proposal"></pre><div class="actions" id="gate-actions" hidden><label for="gate">Operator gate</label><select id="gate"><option>review</option><option>approve</option><option>apply</option><option>promote</option><option>reject</option><option>rollback</option></select><button class="secondary-button" id="apply-gate">Run gate</button></div></section><section class="work-card"><p class="eyebrow">AUDIT</p><h2>Recent trace</h2><pre class="document" id="ops-trace"></pre></section></div>
+          <div class="studio-grid"><section class="work-card"><p class="eyebrow">CHANGE CONTROL</p><h2>Evolution gates</h2><form id="proposal-create"><label for="candidate-style">Candidate routine</label><select id="candidate-style"><option>observant</option><option>sociable</option><option>balanced</option></select><label for="candidate-wake">Wake interval (minutes)</label><input type="number" id="candidate-wake" value="15" min="5" max="30" required><button class="secondary-button">Propose change</button></form><hr><form id="evolution-form"><label for="proposal-id">Proposal ID</label><input id="proposal-id" required placeholder="Inspect a saved proposal"><button class="secondary-button">Inspect proposal</button></form><pre class="document" id="proposal"></pre><div class="actions" id="gate-actions" hidden><label for="gate">Operator gate</label><select id="gate"><option>review</option><option>approve</option><option>apply</option><option>promote</option><option>reject</option><option>rollback</option></select><button class="secondary-button" id="apply-gate">Run gate</button></div></section><section class="work-card"><p class="eyebrow">AUDIT</p><h2>Recent trace</h2><pre class="document" id="ops-trace"></pre></section></div>
         </article>
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
       </main>
 
       <footer><span>NIGHT COUNTRY / WORLD FIELD NOTES</span><span>LOCAL-FIRST <i></i> SQLITE-BACKED <i></i> GLM-POWERED</span></footer>
     </div>
+    <script src="/static/catalog.js" defer></script>
     <script src="/static/scene-model.js" defer></script>
     <script src="/static/scenery.js" defer></script>
     <script src="/static/app.js" defer></script>

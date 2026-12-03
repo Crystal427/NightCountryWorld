@@ -37,7 +37,7 @@ function makeIdempotencyKey(prefix) {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(path, {
+  const response = await fetch(worldPath(path), {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
   });
@@ -68,7 +68,7 @@ function cellAt(x, y) {
 }
 
 function selectedId() {
-  return currentState?.viewer?.agent_id || agentSelect.value || 'rhea';
+  return currentState?.viewer?.agent_id || agentSelect.value || initialViewer;
 }
 
 function updateTracks(previous, next) {
@@ -128,7 +128,7 @@ function speechText(speech) {
 
 function renderState(state) {
   const previous = currentState;
-  if (state.viewer?.agent_id !== (agentSelect.value || 'rhea')) return;
+  if (state.viewer?.agent_id !== (agentSelect.value || initialViewer)) return;
   if (previous?.viewer?.agent_id === state.viewer?.agent_id && previous.world.version > state.world.version) return;
   if (previous?.place?.place_id !== state.place?.place_id || previous?.viewer?.agent_id !== state.viewer?.agent_id) {
     cameraInitialized = false;
@@ -142,8 +142,8 @@ function renderState(state) {
   const world = state.world || {};
   const place = state.place || {};
   const viewer = state.viewer || {};
-  const agents = visibleAgents(state);
-  const selected = agents.find((agent) => agent.agent_id === viewer.agent_id) || agents[0];
+  const agents = workspaceRoster.length ? workspaceRoster : visibleAgents(state);
+  const selected = visibleAgents(state).find(agent => agent.agent_id === viewer.agent_id);
 
   $('#world-version').textContent = `v${world.version ?? '—'}`;
   $('#world-place').textContent = place.name || place.place_id || 'Unknown place';
@@ -199,7 +199,7 @@ function renderState(state) {
     camera.targetY = (selectedEntity.y + .55) * TILE;
   }
   if ($('#memory-panel').hidden) $('#memories-tab').classList.remove('active');
-  if (liveViewer !== viewer.agent_id) startLiveUpdates(viewer.agent_id || 'rhea');
+  if (liveViewer !== viewer.agent_id) startLiveUpdates(viewer.agent_id || initialViewer);
 }
 
 function renderPlaceTrail(places, currentPlace) {
@@ -376,9 +376,9 @@ function renderClock(clock) {
 
 async function refresh() {
   const number = ++refreshNumber;
-  const viewerId = agentSelect.value || currentState?.viewer?.agent_id || 'rhea';
+  const viewerId = agentSelect.value || currentState?.viewer?.agent_id || initialViewer;
   const statusResult = await Promise.allSettled([request('/api/status'), request(`/api/state?viewer=${encodeURIComponent(viewerId)}`)]);
-  if (number !== refreshNumber || viewerId !== (agentSelect.value || 'rhea')) return;
+  if (number !== refreshNumber || viewerId !== (agentSelect.value || initialViewer)) return;
   const status = statusResult[0].status === 'fulfilled' ? statusResult[0].value : null;
   if (statusResult[1].status === 'rejected') {
     connectionStatus.textContent = 'World connection unavailable';
@@ -428,7 +428,7 @@ async function pollSnapshots(controller) {
 
 async function connectStream(viewer, controller) {
   try {
-    const response = await fetch(`/api/stream?viewer=${encodeURIComponent(viewer)}&after_seq=${eventCursor}`, {
+    const response = await fetch(worldPath(`/api/stream?viewer=${encodeURIComponent(viewer)}&after_seq=${eventCursor}`), {
       headers: { Accept: 'text/event-stream' },
       signal: controller.signal,
     });
@@ -748,7 +748,7 @@ function switchViewer() {
 
 function setupWorldControls() {
   $('#turn-input').addEventListener('input', event => {
-    turnDrafts.set(agentSelect.value || 'rhea', event.target.value);
+    turnDrafts.set(agentSelect.value || initialViewer, event.target.value);
   });
   agentSelect.addEventListener('change', switchViewer);
   $('#inspector-toggle').addEventListener('click', event => {
@@ -851,5 +851,5 @@ function setupResize() {
 setupSceneInteractions();
 setupWorldControls();
 setupResize();
-refresh();
+loadWorldCatalog().then(refresh);
 requestAnimationFrame(drawFrame);

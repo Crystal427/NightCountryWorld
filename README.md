@@ -57,3 +57,18 @@ GLM configuration is environment-based:
 | `GLM_API_KEY` | unset (agent turns disabled) |
 | `GLM_BASE_URL` | `https://open.bigmodel.cn/api/coding/paas/v4` |
 | `GLM_MODEL` | `glm-5.4` |
+
+### Two world saves, one workspace
+
+Run `python3 -m nightcountry_core --db data/station.sqlite3` and open the address printed at startup. The sidebar switches between **The Last Stop** and **Lanternflower Town / 灯花还未升起** (10 places, 7 residents). Each URL chooses one save, including its own events, notebooks, schedules, studio templates and control ledger. Switching does not terminate a bounded run; use **Pause** to stop one. Use `--lanternflower-db PATH` for an existing Lanternflower save or `--single-world` for one legacy save. Unprefixed API routes still address the first save.
+
+The five pages share the same authority. Creator templates are library assets, not live map edits. The novel town's decorative tiles come from the authored pack; entity positions, visibility, collisions and traversal come from SQLite.
+
+**Tools / Ops access:** anonymous users can see health, not protected manifests, research, policies, metrics or release gates. Observing a resident is not a login. To connect the UI, an authorized local client sends an empty JSON object to `POST /worlds/{world}/api/v1/session/pair` with its existing bearer in the Authorization header, then supplies the single-use, two-minute pairing code to that world's access panel. Never paste the actual bearer into the browser. The 15-minute session uses a Secure, HttpOnly cookie, rechecks grants on every call, and cannot issue tokens or grants. Use HTTPS or a loopback browser origin. See [Control API](docs/control-api.md) for participant grants and operator setup.
+
+Run the integrated checks:
+```sh
+python3 -m unittest discover -s tests -v
+python3 -m unittest examples.novel_world.test_pack -v
+node --test tests/*.test.cjs
+```

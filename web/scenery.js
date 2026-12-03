@@ -111,7 +111,7 @@ function drawFrame(timestamp) {
   ctx.translate(-camera.x, -camera.y);
   if (mapRows.length && currentState) drawWorld(ctx, timestamp);
   ctx.restore();
-  if (!reducedMotion.matches) drawRain(ctx, width, height, timestamp);
+  if (!reducedMotion.matches && !currentState?.place?.tile_rows) drawRain(ctx, width, height, timestamp);
   drawAmbient(ctx, width, height);
 }
 
@@ -136,11 +136,12 @@ function drawWorld(ctx, timestamp) {
   drawGroundDetails(ctx, width, height, timestamp);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      if (cellAt(x, y) === '#') drawWall(ctx, x, y);
+      if (currentState.place?.tile_rows) drawNovelTile(ctx,x,y,currentState.place.tile_rows[y][x],timestamp);
+      else if (cellAt(x, y) === '#') drawWall(ctx, x, y);
       else drawFloor(ctx, x, y);
     }
   }
-  drawRoomFurnishings(ctx, width, height, timestamp);
+  if (!currentState.place?.tile_rows) drawRoomFurnishings(ctx, width, height, timestamp);
 
   const agents = new Map(visibleAgents(currentState).map((agent) => [agent.agent_id, agent]));
   for (const entity of worldEntities(currentState).sort((a,b) => a.y-b.y || Number(a.kind==='AGENT')-Number(b.kind==='AGENT'))) {
@@ -201,6 +202,29 @@ function drawGroundDetails(ctx, width, height, timestamp) {
   lamp.addColorStop(1, 'rgba(245, 190, 112, 0)');
   ctx.fillStyle = lamp;
   ctx.fillRect(TILE * 8.4, 0, TILE * 4.2, TILE * 5);
+}
+
+// The novel pack supplies authored visual tiles; collision and residents still come from the engine.
+function drawNovelTile(ctx,x,y,kind,time){
+  const a=x*TILE,b=y*TILE,n=seeded(x,y,23);
+  const rect=(dx,dy,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(a+dx,b+dy,w,h);};
+  if(kind==='#'){drawWall(ctx,x,y);return;}
+  if(kind==='b'){rect(0,0,TILE,TILE,'#493d32');for(let row=0;row<3;row++){
+    rect(2,row*15+12,44,3,'#a47c50');for(let k=0;k<7;k++)rect(3+k*6,row*15+3,4,9,['#6d735a','#a47a60','#59776c'][(x+y+k+row)%3]);}return;}
+  if(kind==='T'){rect(0,0,TILE,TILE,'#354f3e');rect(18,25,9,20,'#674e38');
+    rect(4,11,39,22,'#355d48');rect(10,4,26,29,'#4f7252');rect(14,4,12,8,'#698457');
+    rect(11,18,6,3,'#849164');return;}
+  if(kind==='r'){rect(0,0,TILE,TILE,'#745548');for(let r=0;r<4;r++){
+    rect(0,11*r+7,48,3,'#99705b');rect((r%2)*12+5,11*r,2,8,'#583e35');}return;}
+  if(kind==='~'){rect(0,0,TILE,TILE,'#385b62');const wave=Math.round(Math.sin(time/1100+n*5)*2);
+    rect(5+wave,14,17,2,'#658286');rect(27-wave,34,12,2,'#567578');return;}
+  if(kind==='g'){rect(0,0,TILE,TILE,n>.55?'#58774e':'#536f4b');for(let k=0;k<4;k++)
+    rect(Math.floor(seeded(x,y,k)*42),Math.floor(seeded(y,x,k+5)*42),4,2,'#80935b');
+    if(n>.8){rect(20,22,2,7,'#4c6043');rect(18,21,5,3,'#dbb66f');}return;}
+  if(kind==='='||kind==='s'){rect(0,0,TILE,TILE,kind==='s'?'#977552':'#7f664b');
+    for(let j=0;j<3;j++){rect(0,j*16+14,TILE,2,'#62523d');rect((x+j)%2*23,j*16,1,14,'#695841');}return;}
+  rect(0,0,TILE,TILE,kind===':'?'#88846e':'#888571');for(let r=0;r<3;r++){
+    rect(0,r*16+14,TILE,2,'#726e5e');rect((r%2)*16+10,r*16,2,15,'#77735e');}
 }
 
 function drawFloor(ctx, x, y) {

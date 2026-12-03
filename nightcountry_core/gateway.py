@@ -108,13 +108,13 @@ class Gateway:
                 else:
                     subject = body.get("subject")
                     check(
-                        op != "enable" or subject in ("rhea", "mara"),
+                        op != "enable" or self.store.participant(subject),
                         "unknown canary agent",
                     )
                     scope = row["enabled_for"]
                     if op == "promote":
                         check(
-                            scope in ("rhea", "mara"),
+                            self.store.participant(scope),
                             "an enabled canary is required",
                             409,
                         )
