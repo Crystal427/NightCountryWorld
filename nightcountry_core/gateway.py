@@ -273,6 +273,11 @@ class Gateway:
             # No second tool loop: the model receives snapshots and only returns cited text.
             report = synthesize(self.client, query, sources)
             report["artifact_id"] = "artifact_" + ref
+            document = encoded(report)
+            check(
+                len(document.encode("utf-8")) <= MANIFEST["spec"]["resources"]["outputBytes"],
+                "cited report exceeds the output byte budget; request fewer sources", 422,
+            )
             with self.store.db(write=True) as db:
                 authorize(db)
                 db.execute(
@@ -281,7 +286,7 @@ class Gateway:
                         report["artifact_id"],
                         subject,
                         "research.report",
-                        encoded(report),
+                        document,
                     ),
                 )
             return report

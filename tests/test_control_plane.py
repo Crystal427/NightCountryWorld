@@ -131,6 +131,23 @@ class ControlFixture(unittest.TestCase):
 
 
 class ControlTests(ControlFixture):
+    def test_multibyte_citations_cannot_exceed_artifact_byte_budget(self):
+        self.enable()
+        self.grant("research.synthesize","knowledge.read","public.metadata")
+        self.ops.gateway.network=True
+        self.ops.gateway.broker=lambda q,n: [
+            {"title":"文"*200,"url":f"https://doi.org/10.1000/{i}","type":"crossref-metadata","text":"本"*1400}
+            for i in range(n)
+        ]
+        args={"query":"memory","provider":"crossref"}
+        with patch.object(self.client,"generate_json",return_value={"summary":"文"*1600,"citations":["S1","S2","S3"]}):
+            with self.assertRaises(HTTPError) as err:
+                self.invoke("research.report",args)
+            self.assertEqual(422,err.exception.code)
+        with self.ops.store.db() as db:
+            self.assertEqual(0,db.execute("SELECT COUNT(*) FROM control_artifacts").fetchone()[0])
+        self.assertTrue(self.invoke("research.report",{**args,"limit":1},"smaller")["result"]["artifact_id"])
+
     def test_paused_wakes_survive_both_before_and_after_claim(self):
         from nightcountry_core.runtime import CircuitPaused
         runtime = self.server.runtime
