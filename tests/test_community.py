@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -5,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from examples.novel_world.society_demo import festival_session
+from nightcountry_core.context import compile_context
 from nightcountry_core.engine import ActionRejected, StaleWorld, WorldEngine
 from nightcountry_core.glm import GLMClient
 
@@ -91,6 +93,20 @@ class CommunityTests(unittest.TestCase):
                 notice_id=notice["notice_id"],
                 text="Remote reply",
             )
+
+    def test_busy_board_does_not_hide_reachable_lantern_from_model(self):
+        self.act("rhea", "CRAFT_LANTERN", x=2, y=3, name="Route marker")
+        for i in range(16):
+            self.act("mara", "POST_NOTICE", category="notice", text=f"{i}: " + "a" * 220)
+        prompt, manifest = compile_context(
+            state=self.engine.world_state(), agent_id="rhea", request="Light the lantern",
+            system_prompt="Choose an action", recall=[], working=[], conversation=[], budget=1000,
+        )
+        observation = json.loads(prompt.split("):\n", 1)[1])
+        self.assertIn("local_map", observation)
+        self.assertTrue(any(e["kind"] == "LANTERN" for e in observation["visible_entities"]))
+        self.assertLess(len(observation["community"]), 16)
+        self.assertLessEqual(manifest["tokens_estimated"], 1000)
 
     def test_assessment_is_private_directional_and_evidenced(self):
         def trust(aid, peer):

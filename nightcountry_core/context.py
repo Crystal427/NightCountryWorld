@@ -76,7 +76,12 @@ def compile_context(
     # Include current inventory and nearby entities before older cues. Conversation
     # must remain chronological, even though a recent message gets priority for space.
     community = []
+    near, other = [], state["entities"]
     if "ascii" not in observation:
+        near, other = [], []
+        for entity in state["entities"]:
+            within_reach = abs(entity["x"] - x) + abs(entity["y"] - y) <= 1
+            (near if within_reach else other).append(entity)
         # Large civic boards may not fit as one ASP block. Keep local facts
         # individually eligible for the remaining budget before older memories.
         society = state.get("society", {})
@@ -85,9 +90,10 @@ def compile_context(
             community.extend({"group_id": group["group_id"], **p} for p in group["plans"])
         community.extend(society.get("notices", []))
     for name, values in (
+        ("visible_entities", near),
         ("inventory", state["inventory"]),
         ("community", community),
-        ("visible_entities", state["entities"]),
+        ("visible_entities", other),
         ("conversation", list(reversed(conversation[-8:]))),
         ("working_memory", working),
         ("recalled_memory", recall),
