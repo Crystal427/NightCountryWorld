@@ -321,7 +321,7 @@ def create_server(
                             "created": message["created"],
                             "message": message["message"],
                             "turn": turn,
-                            "conversation": engine.conversation(agent_id, viewer_id),
+                            "conversation": engine.conversation(agent_id, viewer_id, newest=True),
                         }
                     )
                 return self._json({"error": "not found"}, 404)

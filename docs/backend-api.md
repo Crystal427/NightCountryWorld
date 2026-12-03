@@ -61,7 +61,7 @@ For a due wake, scheduler state `SUCCEEDED` means the model turn completed and i
 
 Conversation routes:
 
-- `POST /api/conversations/{agent_id}/messages` with `{"viewer":"rhea","text":"Are you safe?","idempotency_key":"msg-..."}` persists the message and performs one synchronous agent turn, matching the existing manual-turn behavior. The response contains the persisted `message`, `turn`, and full authorized `conversation`; retrying the same key does not invoke the model again.
+- `POST /api/conversations/{agent_id}/messages` with `{"viewer":"rhea","text":"Are you safe?","idempotency_key":"msg-..."}` persists the message and performs one synchronous agent turn, matching the existing manual-turn behavior. The response contains the persisted `message`, `turn`, and latest eight authorized messages in `conversation` (use the paginated GET for full history); retrying the same key does not invoke the model again.
 - `GET /api/conversations/{agent_id}?viewer=rhea&after_seq=0` returns authorized messages in sequence order, `next_cursor`, and `has_more`. The owner and `MASTER` can read the full conversation; other participant views are filtered.
 
 ## Simulation controls and finite spend
