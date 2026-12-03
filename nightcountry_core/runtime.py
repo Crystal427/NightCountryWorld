@@ -236,7 +236,9 @@ class AgentRuntime:
     def queue_demo_wakes(self) -> list[dict[str, object]]:
         now = datetime.now(timezone.utc)
         queued = []
-        for agent_id in self.engine.active_participants():
+        # The demo button pairs with one manual step, whose call cap is two.
+        # Autonomous start (not this shortcut) schedules the complete roster.
+        for agent_id in self.engine.active_participants()[:2]:
             job = self.scheduler.schedule_at(
                 owner_id=agent_id,
                 purpose="COGNITION_WAKE",
