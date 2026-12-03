@@ -3,6 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import select
+import socket
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -11,6 +14,7 @@ from .engine import ActionRejected, WorldEngine
 from .glm import GLMClient, GLMError
 from .runtime import AgentRuntime
 from .scheduler import SQLiteScheduler
+from .simulation import SimulationController
 
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -24,6 +28,14 @@ def create_server(
     scheduler = SQLiteScheduler(database_path)
     client = GLMClient()
     runtime = AgentRuntime(engine, client, scheduler)
+    simulation = SimulationController(database_path, runtime, scheduler)
+
+    def state_for(viewer_id: str) -> dict[str, object]:
+        state = runtime.world_state_for(viewer_id)
+        state["simulation"] = simulation.state()
+        state["clock"] = simulation.clock()
+        state["memory"] = {"last_turn_manifest": engine.latest_context(viewer_id)}
+        return state
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NightCountry/0.1"
@@ -52,23 +64,136 @@ def create_server(
             if parsed.path == "/api/state":
                 viewer_id = parse_qs(parsed.query).get("viewer", ["rhea"])[0]
                 try:
-                    state = runtime.world_state_for(viewer_id)
+                    state = state_for(viewer_id)
                 except ActionRejected as error:
                     return self._json({"error": str(error)}, 404)
                 return self._json(state)
             if parsed.path == "/api/events":
-                viewer_id = parse_qs(parsed.query).get("viewer", ["rhea"])[0]
+                params = parse_qs(parsed.query)
+                viewer_id = params.get("viewer", ["rhea"])[0]
                 try:
-                    return self._json({"events": engine.world_state(viewer_id)["events"]})
+                    if "after_seq" not in params:
+                        return self._json(
+                            {"events": engine.world_state(viewer_id)["events"]}
+                        )
+                    cursor = int(params["after_seq"][0])
+                    limit = int(params.get("limit", ["50"])[0])
+                    result = engine.events_after(viewer_id, cursor, limit=limit)
+                    return self._json({"viewer": viewer_id, **result})
                 except ActionRejected as error:
                     return self._json({"error": str(error)}, 404)
+                except ValueError:
+                    return self._json(
+                        {"error": "after_seq and limit must be integers"}, 400
+                    )
+            if parsed.path == "/api/updates":
+                params = parse_qs(parsed.query)
+                if "viewer" not in params:
+                    return self._json({"error": "viewer is required"}, 400)
+                viewer_id = params["viewer"][0]
+                try:
+                    cursor = int(params.get("after_seq", ["0"])[0])
+                    wait_ms = min(25000, max(0, int(params.get("wait_ms", ["0"])[0])))
+                    started = time.monotonic()
+                    result = engine.events_after(viewer_id, cursor)
+                    while (
+                        not result["events"]
+                        and result["next_cursor"] == cursor
+                        and time.monotonic() - started < wait_ms / 1000
+                    ):
+                        time.sleep(0.1)
+                        result = engine.events_after(viewer_id, cursor)
+                    return self._json({"viewer": viewer_id, **result})
+                except ActionRejected as error:
+                    return self._json({"error": str(error)}, 404)
+                except ValueError:
+                    return self._json(
+                        {"error": "after_seq and wait_ms must be integers"}, 400
+                    )
+            if parsed.path == "/api/stream":
+                params = parse_qs(parsed.query)
+                if "viewer" not in params:
+                    return self._json({"error": "viewer is required"}, 400)
+                viewer_id = params["viewer"][0]
+                try:
+                    cursor = int(
+                        self.headers.get("Last-Event-ID")
+                        or params.get("after_seq", ["0"])[0]
+                    )
+                    if not 0 <= cursor <= 2**63 - 1:
+                        raise ValueError("cursor out of bounds")
+                    engine.agent_profile(viewer_id)
+                    return self._event_stream(viewer_id, cursor)
+                except ActionRejected as error:
+                    return self._json({"error": str(error)}, 404)
+                except ValueError:
+                    return self._json({"error": "after_seq must be an integer"}, 400)
             if parsed.path == "/api/scheduler":
                 return self._json({"wakes": runtime.scheduled_wakes()})
+            if parsed.path.startswith("/api/conversations/"):
+                parts = parsed.path.strip("/").split("/")
+                params = parse_qs(parsed.query)
+                if len(parts) != 3 or "viewer" not in params:
+                    return self._json(
+                        {"error": "viewer and conversation agent are required"}, 400
+                    )
+                try:
+                    cursor = int(params.get("after_seq", ["0"])[0])
+                    return self._json(
+                        engine.conversation(parts[2], params["viewer"][0], cursor)
+                    )
+                except ValueError:
+                    return self._json({"error": "after_seq must be an integer"}, 400)
+                except ActionRejected as error:
+                    return self._json({"error": str(error)}, 404)
+            if parsed.path == "/api/world/growth/requests":
+                params = parse_qs(parsed.query)
+                try:
+                    return self._json(
+                        engine.growth_requests(
+                            params["viewer"][0], int(params.get("after_seq", ["0"])[0])
+                        )
+                    )
+                except (KeyError, ValueError, ActionRejected) as error:
+                    return self._json({"error": str(error)}, 400)
+            if parsed.path == "/api/memory/notebook":
+                params = parse_qs(parsed.query)
+                try:
+                    viewer = params["viewer"][0]
+                    return self._json(
+                        engine.memory_notebook(viewer, params.get("owner", [viewer])[0])
+                    )
+                except (KeyError, ActionRejected) as error:
+                    return self._json({"error": str(error)}, 400)
+            if parsed.path == "/api/memory":
+                params = parse_qs(parsed.query)
+                if "viewer" not in params:
+                    return self._json({"error": "viewer is required"}, 400)
+                try:
+                    result = engine.recall_memory(
+                        params["viewer"][0],
+                        params.get("query", [""])[0],
+                        limit=int(params.get("limit", ["10"])[0]),
+                        token_budget=int(params.get("token_budget", ["1200"])[0]),
+                        layer=params.get("layer", [None])[0],
+                    )
+                    result["last_turn_manifest"] = engine.latest_context(
+                        params["viewer"][0]
+                    )
+                    return self._json(result)
+                except ValueError:
+                    return self._json(
+                        {"error": "limit and token_budget must be integers"}, 400
+                    )
+                except ActionRejected as error:
+                    return self._json({"error": str(error)}, 404)
             return self._json({"error": "not found"}, 404)
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
             try:
+                if self.headers.get_content_type() != "application/json":
+                    return self._json({"error":"Content-Type must be application/json"},415)
                 body = self._read_json()
                 if parsed.path == "/api/actions":
                     expected_version = body.get("expected_version")
@@ -76,20 +201,21 @@ def create_server(
                         isinstance(expected_version, bool) or not isinstance(expected_version, int)
                     ):
                         return self._json({"error": "expected_version must be an integer"}, 400)
-                    event = engine.apply_action(
+                    event = runtime.apply_action(
                         actor_id=str(body.get("actor_id", "")),
                         action=body.get("action"),
                         expected_version=expected_version,
                         idempotency_key=str(body.get("idempotency_key", "")),
                     )
                     return self._json(
-                        {"event": event, "state": runtime.world_state_for(str(body["actor_id"]))}
+                        {"event": event, "state": state_for(str(body["actor_id"]))}
                     )
                 if parsed.path == "/api/agent-turn":
                     result = runtime.run_turn(
                         agent_id=str(body.get("agent_id", "")),
                         user_input=body.get("input", ""),
                     )
+                    result["state"] = state_for(str(body["agent_id"]))
                     return self._json(result)
                 if parsed.path == "/api/scheduler/queue-demo":
                     return self._json({"queued": runtime.queue_demo_wakes()})
@@ -97,14 +223,116 @@ def create_server(
                     limit = body.get("limit", 2)
                     if isinstance(limit, bool) or not isinstance(limit, int):
                         return self._json({"error": "limit must be an integer"}, 400)
-                    return self._json(runtime.run_due_wakes(limit=limit))
+                    return self._json(simulation.step(limit))
+                if parsed.path == "/api/simulation/start":
+                    return self._json(
+                        {"simulation": simulation.start(body.get("model_call_budget"))}
+                    )
+                if parsed.path == "/api/simulation/pause":
+                    return self._json({"simulation": simulation.pause()})
+                if parsed.path == "/api/simulation/step":
+                    if simulation.state()["status"] == "RUNNING":
+                        return self._json(
+                            {"error": "pause simulation before a manual step"}, 409
+                        )
+                    limit = body.get("max_turns")
+                    if isinstance(limit, bool) or not isinstance(limit, int):
+                        return self._json(
+                            {"error": "max_turns must be an integer"}, 400
+                        )
+                    return self._json(simulation.step(limit))
+                if parsed.path == "/api/world/growth/requests":
+                    return self._json(
+                        engine.request_growth(
+                            viewer_id=body.get("viewer"),
+                            origin_place_id=body.get("origin_place_id"),
+                            requested_depth=body.get("requested_depth", 1),
+                            max_new_places=body.get("max_new_places", 1),
+                            reason=body.get("reason", ""),
+                            idempotency_key=body.get("idempotency_key", ""),
+                        )
+                    )
+                if parsed.path.startswith("/api/world/growth/requests/"):
+                    parts = parsed.path.strip("/").split("/")
+                    if len(parts) == 6 and parts[5] == "approve":
+                        return self._json(
+                            engine.approve_growth(
+                                viewer_id=body.get("viewer"),
+                                request_id=parts[4],
+                                place=body.get("place"),
+                            )
+                        )
+                    if len(parts) == 6 and parts[5] == "reject":
+                        return self._json(
+                            engine.reject_growth(body.get("viewer"), parts[4])
+                        )
+                    return self._json({"error": "unknown growth operation"}, 404)
+                if parsed.path == "/api/memory/reflect":
+                    viewer_id = body.get("viewer")
+                    if not isinstance(viewer_id, str) or not viewer_id:
+                        return self._json({"error": "viewer is required"}, 400)
+                    cursor = body.get("source_cursor")
+                    if isinstance(cursor, bool) or not isinstance(cursor, int):
+                        return self._json(
+                            {"error": "source_cursor must be an integer"}, 400
+                        )
+                    return self._json(
+                        {"reflection": engine.reflect_memory(viewer_id, cursor)}
+                    )
+                if parsed.path == "/api/memory/rebuild":
+                    return self._json(
+                        {"indexed": engine.rebuild_memory_index(body.get("viewer"))}
+                    )
+                if parsed.path.startswith(
+                    "/api/conversations/"
+                ) and parsed.path.endswith("/messages"):
+                    parts = parsed.path.strip("/").split("/")
+                    if len(parts) != 4:
+                        return self._json({"error": "invalid conversation route"}, 404)
+                    agent_id = parts[2]
+                    viewer_id = body.get("viewer")
+                    message_text = body.get("text")
+                    idempotency_key = body.get("idempotency_key")
+                    if not isinstance(viewer_id, str) or not isinstance(
+                        message_text, str
+                    ):
+                        return self._json(
+                            {"error": "viewer and text are required"}, 400
+                        )
+                    if not isinstance(idempotency_key, str):
+                        return self._json({"error": "idempotency_key is required"}, 400)
+                    message = engine.append_conversation_message(
+                        owner_id=agent_id,
+                        viewer_id=viewer_id,
+                        sender_id="user",
+                        text=message_text,
+                        idempotency_key=idempotency_key,
+                    )
+                    turn = runtime.run_turn(
+                        agent_id=agent_id,
+                        user_input=message_text,
+                        conversation_id=str(message["conversation_id"]),
+                        run_key=message["message"]["message_id"],
+                    )
+                    turn["state"] = state_for(agent_id)
+                    return self._json(
+                        {
+                            "conversation_id": message["conversation_id"],
+                            "created": message["created"],
+                            "message": message["message"],
+                            "turn": turn,
+                            "conversation": engine.conversation(agent_id, viewer_id, newest=True),
+                        }
+                    )
                 return self._json({"error": "not found"}, 404)
             except ActionRejected as error:
                 return self._json({"error": str(error)}, 409)
             except GLMError as error:
                 return self._json({"error": str(error)}, 503)
-            except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError):
+            except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
                 return self._json({"error": "request body must be valid JSON"}, 400)
+            except ValueError as error:
+                return self._json({"error": str(error)}, 400)
             except Exception as error:
                 print(f"Night Country request failed: {type(error).__name__}")
                 return self._json({"error": "internal server error"}, 500)
@@ -135,6 +363,45 @@ def create_server(
             self.end_headers()
             self.wfile.write(data)
 
+        def _event_stream(self, viewer_id: str, cursor: int) -> None:
+            if cursor < 0:
+                return self._json({"error": "after_seq must be non-negative"}, 400)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            deadline = time.monotonic() + 30
+            heartbeat = time.monotonic() + 10
+            try:
+                while time.monotonic() < deadline:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    if readable and not self.connection.recv(1, socket.MSG_PEEK):
+                        return
+                    result = engine.events_after(viewer_id, cursor)
+                    next_cursor = int(result["next_cursor"])
+                    if next_cursor != cursor or result["events"]:
+                        payload = {"viewer": viewer_id, **result}
+                        data = json.dumps(
+                            payload, ensure_ascii=False, separators=(",", ":")
+                        )
+                        self.wfile.write(
+                            f"id: {next_cursor}\nevent: update\ndata: {data}\n\n".encode(
+                                "utf-8"
+                            )
+                        )
+                        self.wfile.flush()
+                        cursor = next_cursor
+                        heartbeat = time.monotonic() + 10
+                    elif time.monotonic() >= heartbeat:
+                        self.wfile.write(b": heartbeat\n\n")
+                        self.wfile.flush()
+                        heartbeat = time.monotonic() + 10
+                    time.sleep(0.25)
+            except OSError:
+                return
+
         def _json(self, value: object, status: int = 200) -> None:
             data = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
@@ -149,6 +416,7 @@ def create_server(
     server.engine = engine
     server.scheduler = scheduler
     server.runtime = runtime
+    server.simulation = simulation
     return server
 
 
@@ -167,6 +435,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nStopping Night Country.")
     finally:
+        server.simulation.close()
         server.server_close()
         server.engine.close()
         server.scheduler.close()
