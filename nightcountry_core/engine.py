@@ -13,10 +13,12 @@ from .memory import MemoryRules
 from .growth import GrowthRules
 from .conversation import ConversationRules
 from .activities import ActivityRules
+from .community import CommunityRules, SOCIAL_FIELDS, SCHEMA as COMMUNITY_SCHEMA
+from .fixtures import FixtureRules, FIXTURE_FIELDS, place_effects
 from .errors import ActionRejected, StaleWorld
 
 
-class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
+class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules, CommunityRules, FixtureRules):
     """SQLite-backed world authority; it validates actions and appends events."""
 
     def __init__(self, database_path: str | Path) -> None:
@@ -32,6 +34,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
         self._lock = RLock()
         self._renderer = ASCIISpaceCreator()
         self._initialize_schema()
+        self._db.executescript(COMMUNITY_SCHEMA)
 
     def close(self) -> None:
         with self._lock:
@@ -283,7 +286,16 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
             visible_agents = self._agent_summaries(
                 "night-country", str(place["place_id"]), role, viewer_id
             )
-            events = self._recent_events("night-country", viewer_id, role)
+            events = self._recent_events("night-country", viewer_id, role, actor["place_id"])
+            society = self._society_view("night-country", actor["place_id"])
+            objects = [self._entity_json(row) for row in entities]
+            effects = place_effects(objects)
+            ties = next((a["relationships"] for a in visible_agents if a["agent_id"] == viewer_id), [])
+            sections = (("SOCIETY", society), ("PLACE EFFECTS", effects), ("MY TIES", ties))
+            ascii_text = rendered.text + "".join(
+                f"\n\n[{title}]\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                for title, data in sections
+            )
             places = [
                 {
                     "place_id": str(row["place_id"]),
@@ -334,14 +346,16 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                     "width": int(place["width"]),
                     "height": int(place["height"]),
                     "terrain": list(terrain),
+                    "effects": effects,
                 },
                 "event_cursor": self._db.execute("SELECT COALESCE(MAX(event_seq),0) FROM world_events").fetchone()[0],
                 "places": places,
                 "portals": portals,
                 "agents": visible_agents,
-                "entities": [self._entity_json(row) for row in entities],
+                "entities": objects,
+                "society": society,
                 "inventory": inventory,
-                "ascii": rendered.text,
+                "ascii": ascii_text,
                 "events": events,
             }
 
@@ -476,6 +490,8 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 visibility=visibility,
                 summary=summary,
             )
+            if kind == "ASSESS_TIE":
+                self._record_assessment(event)
             if kind == "SPEAK":
                 self._db.execute(
                     "UPDATE agents SET last_speech_json=? WHERE world_id=? AND agent_id=?",
@@ -590,6 +606,13 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 f"{actor['name']} started {kind.lower()} for {action['duration_seconds']} seconds.",
                 visibility,
             )
+
+        if kind in SOCIAL_FIELDS or kind in FIXTURE_FIELDS:
+            if role != "PARTICIPANT" or actor["visibility"] != "PUBLIC":
+                raise ActionRejected("only visible participants can shape the community")
+            if kind in SOCIAL_FIELDS:
+                return self._community_action(action, actor)
+            return self._fixture_action(action, actor)
 
         if kind == "SPEAK":
             text = action.get("text")
@@ -901,6 +924,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
         with self._lock:
             viewer = self._agent_row("night-country", viewer_id)
             role = str(viewer["role"]).upper()
+            place = self._entity_row("night-country", viewer_id)["place_id"]
             cursor = after_seq
             visible: list[dict[str, object]] = []
             while len(visible) < limit:
@@ -917,6 +941,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                     if (
                         role == "MASTER"
                         or row["visibility"] == "PUBLIC"
+                        or (row["visibility"] == "LOCAL" and json.loads(row["payload_json"])["from"]["place_id"] == place)
                         or (
                             row["visibility"] == "OWNER_ONLY"
                             and row["actor_id"] == viewer_id
@@ -944,7 +969,7 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
                 "world_version": version,
             }
 
-    def _recent_events(self, world_id: str, viewer_id: str, role: str) -> list[dict[str, object]]:
+    def _recent_events(self, world_id: str, viewer_id: str, role: str, place: str) -> list[dict[str, object]]:
         if role.upper() == "MASTER":
             rows = self._db.execute(
                 "SELECT * FROM world_events WHERE world_id=? ORDER BY event_seq DESC LIMIT 30",
@@ -953,9 +978,10 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
         else:
             rows = self._db.execute(
                 """SELECT * FROM world_events WHERE world_id=?
-                   AND (visibility='PUBLIC' OR (visibility='OWNER_ONLY' AND actor_id=?))
+                   AND (visibility='PUBLIC' OR (visibility='OWNER_ONLY' AND actor_id=?)
+                        OR (visibility='LOCAL' AND json_extract(payload_json,'$.from.place_id')=?))
                    ORDER BY event_seq DESC LIMIT 30""",
-                (world_id, viewer_id),
+                (world_id, viewer_id, place),
             ).fetchall()
         return [self._event_json(row) for row in reversed(rows)]
 
@@ -1085,6 +1111,10 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
             return ("MOVE", "FACE", "TAKE", "DROP", "PUT", "EXAMINE", "WAIT")
         if kind == "ITEM":
             return ("TAKE", "EXAMINE")
+        if kind == "SIGN":
+            return ("EXAMINE", "REVISE_SIGN", "DISMANTLE")
+        if kind == "LANTERN":
+            return ("EXAMINE", "SET_LANTERN", "DISMANTLE")
         if kind == "PORTAL":
             return ("OPEN", "CLOSE", "TRAVERSE", "EXAMINE")
         if kind == "CONTAINER":
@@ -1325,6 +1355,10 @@ class WorldEngine(ActivityRules, MemoryRules, GrowthRules, ConversationRules):
     def _combined_visibility(*levels: str) -> str:
         if any(level.upper() in {"MASTER_ONLY", "HIDDEN"} for level in levels):
             return "MASTER_ONLY"
+        if "OWNER_ONLY" in levels:
+            return "OWNER_ONLY"
+        if "LOCAL" in levels:
+            return "LOCAL"
         return "PUBLIC"
 
     @staticmethod

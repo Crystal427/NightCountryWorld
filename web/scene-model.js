@@ -67,4 +67,25 @@ function visibleContents(container, state) {
   });
 }
 
-if (typeof module !== "undefined") module.exports = { parseMapRows, visibleAgents, worldEntities, visibleContents };
+function communityRecords(state, tab) {
+  const society = state?.society || {};
+  if (tab === 'groups') return (society.groups || []).flatMap(group => [
+    [group.name, group.members.map(m => m.agent_id + ' · ' + m.role).join(' / ')],
+    ...group.plans.map(plan => [plan.status.toUpperCase() + ' · ' + plan.goal,
+      plan.pledges.map(p => p.agent_id + ': ' + p.role).join(' / ')]),
+  ]);
+  if (tab === 'notices') return (society.notices || []).map(n => [n.text,
+    '#' + n.notice_id + ' · ' + n.category + ' by ' + n.author + (n.reply_to ? ' · reply to #' + n.reply_to : '')]);
+  if (tab === 'fixtures') return (state?.entities || []).filter(e => e.state?.builder).map(e => [
+    e.name + ' · ' + (e.kind === 'SIGN' ? 'sign' : (e.state.lit ? 'lit' : 'unlit')),
+    e.description + ' · ' + e.state.builder + ' · tile ' + e.x + ', ' + e.y,
+  ]);
+  if (tab === 'ties') {
+    const self = state?.agents?.find(a => a.agent_id === state.viewer?.agent_id);
+    return (self?.relationships || []).map(t => [t.agent_id,
+      'Trust ' + Math.round(100 * t.trust) + '% · Affinity ' + Math.round(100 * t.affinity) + '%']);
+  }
+  return [];
+}
+
+if (typeof module !== "undefined") module.exports = { parseMapRows, visibleAgents, worldEntities, visibleContents, communityRecords };

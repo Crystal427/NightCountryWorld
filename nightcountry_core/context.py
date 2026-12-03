@@ -40,6 +40,7 @@ def compile_context(
         "place": {k: v for k, v in state["place"].items() if k != "terrain"},
         "self": next(a for a in state["agents"] if a["agent_id"] == agent_id),
         "visible_entities": [],
+        "community": [],
         "inventory": [],
         "recent_events": [],
         "conversation": [],
@@ -74,8 +75,18 @@ def compile_context(
             raise ValueError("required map context exceeds configured budget")
     # Include current inventory and nearby entities before older cues. Conversation
     # must remain chronological, even though a recent message gets priority for space.
+    community = []
+    if "ascii" not in observation:
+        # Large civic boards may not fit as one ASP block. Keep local facts
+        # individually eligible for the remaining budget before older memories.
+        society = state.get("society", {})
+        for group in society.get("groups", []):
+            community.append({"group_id": group["group_id"], "name": group["name"], "members": group["members"]})
+            community.extend({"group_id": group["group_id"], **p} for p in group["plans"])
+        community.extend(society.get("notices", []))
     for name, values in (
         ("inventory", state["inventory"]),
+        ("community", community),
         ("visible_entities", state["entities"]),
         ("conversation", list(reversed(conversation[-8:]))),
         ("working_memory", working),

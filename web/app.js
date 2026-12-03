@@ -175,6 +175,7 @@ function renderState(state) {
 
   renderAgentStatus(selected, state);
   renderInventory(state.inventory || []);
+  renderCommons(state);
   renderEvents(state.events || []);
   renderWakes(state.wakes || [], viewer.agent_id);
   renderSimulation(state.simulation, state.clock);
@@ -201,6 +202,28 @@ function renderState(state) {
   if ($('#memory-panel').hidden) $('#memories-tab').classList.remove('active');
   if (liveViewer !== viewer.agent_id) startLiveUpdates(viewer.agent_id || initialViewer);
 }
+
+function renderCommons(state) {
+  const tab = $('#commons-view').value;
+  const effects = state?.place?.effects;
+  $('#commons-supplies').textContent = effects ? effects.kits_available + ' KITS · ' + effects.lit_lanterns + ' LIT' : '';
+  const rows = communityRecords(state, tab);
+  const ledger = $('#commons-ledger');
+  const top = ledger.scrollTop;
+  ledger.replaceChildren(...rows.map(([title, detail]) => {
+    const li = document.createElement('li'), small = document.createElement('small');
+    li.append(document.createTextNode(title)); small.textContent = detail; li.append(small);
+    return li;
+  }));
+  if (!rows.length) {
+    const li = document.createElement('li'); li.className = 'empty-state';
+    li.textContent = {groups:'No groups have formed here yet.', notices:'This board has no posts yet.',
+      fixtures:'No agent-built signs or lanterns here yet.', ties:'No visible ties yet.'}[tab];
+    ledger.append(li);
+  }
+  ledger.scrollTop = top;
+}
+$('#commons-view').onchange = () => renderCommons(currentState);
 
 function renderPlaceTrail(places, currentPlace) {
   const trail = $('#place-trail');
@@ -517,8 +540,12 @@ function selectEntityAt(clientX, clientY) {
     switchViewer();
   } else {
     const label = entity.name || entity.entity_id;
+    if (entity.state?.builder) {
+      $('#commons-view').value = 'fixtures'; renderCommons(currentState);
+    }
     const items = visibleContents(entity, currentState).map(item => `${item.name || item.entity_id} ×${item.quantity ?? 1}`);
-    showToast([label, entity.description, items.length ? `Inside: ${items.join(', ')}` : ''].filter(Boolean).join(' · '));
+    showToast([label, entity.description, entity.kind === 'LANTERN' ? entity.state.public_state : '',
+      items.length ? `Inside: ${items.join(', ')}` : ''].filter(Boolean).join(' · '));
     if (entity.kind === 'ITEM') recordEffect(entity.entity_id, 'ITEM NEARBY', 'item');
   }
 }

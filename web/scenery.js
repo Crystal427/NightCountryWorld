@@ -144,12 +144,20 @@ function drawWorld(ctx, timestamp) {
   if (!currentState.place?.tile_rows) drawRoomFurnishings(ctx, width, height, timestamp);
 
   const agents = new Map(visibleAgents(currentState).map((agent) => [agent.agent_id, agent]));
-  for (const entity of worldEntities(currentState).sort((a,b) => a.y-b.y || Number(a.kind==='AGENT')-Number(b.kind==='AGENT'))) {
+  const entities = worldEntities(currentState);
+  for (const e of entities.filter(e => e.kind === 'LANTERN' && e.state?.lit)) {
+    const x = (e.x + .5) * TILE, y = (e.y + .5) * TILE, radius = TILE * 1.25;
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, radius);
+    glow.addColorStop(0, 'rgba(255,201,105,.55)'); glow.addColorStop(1, 'rgba(255,201,105,0)');
+    ctx.fillStyle = glow; ctx.fillRect(x-radius, y-radius, radius*2, radius*2);
+  }
+  for (const entity of entities.sort((a,b) => a.y-b.y || Number(a.kind==='AGENT')-Number(b.kind==='AGENT'))) {
     const position = entityPosition(entity, timestamp);
     const agent = agents.get(entity.entity_id);
     if (entity.kind === 'AGENT') drawAgent(ctx, entity, agent, position, timestamp);
     else if (entity.kind === 'PORTAL') drawPortal(ctx, entity, position, timestamp);
     else if (entity.kind === 'CONTAINER') drawChest(ctx, entity, position, timestamp);
+    else if (entity.kind === 'SIGN' || entity.kind === 'LANTERN') drawFixture(ctx, entity, position);
     else if (entity.kind === 'ITEM') {
       if (!isContained(entity, currentState)) drawItem(ctx, entity, position, timestamp);
     }
@@ -643,6 +651,22 @@ function drawItem(ctx, entity, position, timestamp) {
   ctx.fillStyle = `rgba(255, 231, 172, ${twinkle})`;
   ctx.fillRect(x + 8, y - 10, 2, 2);
   drawNameplate(ctx, entity.name || 'Item', x, y + 11, false);
+}
+
+function drawFixture(ctx, entity, position) {
+  const x = position.x * TILE, y = position.y * TILE;
+  const rect = (dx, dy, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x+dx, y+dy, w, h); };
+  rect(-12, 12, 24, 4, 'rgba(15,23,21,.5)');
+  if (entity.kind === 'SIGN') {
+    rect(-2, -5, 5, 20, '#61462e'); rect(-16,-14,32,19,'#59452e');
+    rect(-14,-12,28,14,'#ddc597'); rect(-10,-8,20,2,'#795c3c'); rect(-10,-4,13,2,'#795c3c');
+  } else {
+    const lit = entity.state?.lit;
+    rect(-2,-17,4,6,'#958465'); rect(-8,-13,16,4,'#584538'); rect(-10,-9,20,15,lit?'#d47d42':'#625d53');
+    rect(-7,-9,14,15,lit?'#ffd589':'#878477'); rect(-4,-8,2,14,lit?'#ffefb5':'#6e6e61');
+    rect(-8,6,16,4,'#634e39'); rect(-1,10,2,5,'#bc8553');
+  }
+  drawNameplate(ctx, entity.name, x, y + 17, false);
 }
 
 function drawProp(ctx, entity, position) {

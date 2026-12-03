@@ -110,6 +110,16 @@
             </section>
 
             <section class="inspector-controls">
+              <div class="section-label"><span>TOWN COMMONS</span><span id="commons-supplies" class="field-label"></span></div>
+              <label class="sr-only" for="commons-view">Inspect the local community</label>
+              <select id="commons-view" aria-label="Inspect the local community">
+                <option value="groups">Groups &amp; shared plans</option><option value="notices">Place noticeboard</option>
+                <option value="fixtures">Built here</option><option value="ties">Observer’s social ties</option>
+              </select>
+              <ul id="commons-ledger" aria-label="Community records"></ul>
+            </section>
+
+            <section class="inspector-controls">
               <div class="section-label"><span>WORLD CONTROL</span><span class="control-live" id="simulation-state">MANUAL</span></div>
               <div id="simulation-controls" class="simulation-controls" hidden>
                 <div class="budget-row"><label for="model-budget">MODEL CALL BUDGET</label><input id="model-budget" type="number" min="1" max="20" value="6"></div>

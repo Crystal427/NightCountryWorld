@@ -21,6 +21,10 @@ The unauthenticated server accepts loopback binds only (`127.0.0.1`, `localhost`
 
 ## Try the vertical slice
 
+In **Live Town → Town Commons**, inspect local groups and their signed plans,
+read the place noticeboard, or see what residents built. The [community action guide](docs/community.md)
+includes a five-turn GLM festival demo that creates a new, replayable Lanternflower save.
+
 - Choose Rhea or Mara to change the participant observation.
 - Use the directional controls to propose one-step movement; the world rules reject walls, non-adjacent moves, and stale revisions.
 - Ask an agent to inspect the station, take the mug, or travel to the lower archives. Its observation is visibility-filtered, and every proposed action is validated by the engine before it changes state.

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseMapRows, visibleAgents, worldEntities, visibleContents } = require('../web/scene-model.js');
+const { communityRecords } = require('../web/scene-model.js');
 
 test('parse only the framed ASP map; do not fabricate terrain for missing observations', () => {
   const ascii = '[MAP]\n+----+\n|####|\n|#@.#|\n+----+\n\n[ENTITIES]\nA01|entity_id=rhea|';
@@ -31,6 +32,22 @@ test('legacy views use only observed agents and never guess an absent viewer', (
   ]};
   assert.deepEqual(visibleAgents(state).map(a => [a.agent_id,a.x,a.y]), [['mara',2,3]]);
   assert.deepEqual(worldEntities(null), []);
+});
+
+test('commons inspector reflects signed roles, threaded rumors and the observed fixture state', () => {
+  const lantern = {entity_id:'lamp', kind:'LANTERN', name:'Festival light', x:2, y:3,
+    description:'Handmade', state:{builder:'nido',lit:false}};
+  const state = { entities:[lantern], society:{
+    groups:[{name:'Chapel crew', members:[{agent_id:'nido',role:'painter'}],
+      plans:[{status:'agreed',goal:'Meet at dusk',pledges:[{agent_id:'nido',role:'make signs'}]}]}],
+    notices:[{notice_id:2,category:'rumor',author:'nido',text:'At the chapel?',reply_to:1}],
+  }};
+  assert.deepEqual(communityRecords(state,'groups')[1], ['AGREED · Meet at dusk', 'nido: make signs']);
+  assert.match(communityRecords(state,'notices')[0][1], /rumor by nido · reply to #1/);
+  assert.equal(communityRecords(state,'fixtures')[0][0],'Festival light · unlit');
+  lantern.state.lit = true;
+  assert.equal(communityRecords(state,'fixtures')[0][0],'Festival light · lit');
+  assert.deepEqual(communityRecords(null,'groups'),[]);
 });
 
 test('open containers expose only observed contents, not loose items on the same tile', () => {
