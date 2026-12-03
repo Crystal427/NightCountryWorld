@@ -316,7 +316,10 @@ function renderWakes(wakes, ownerId) {
 function renderSimulation(simulation, clock) {
   const enabled = Boolean(simulation && typeof simulation === 'object');
   $('#simulation-controls').hidden = !enabled;
-  $('#wake-controls').hidden = enabled;
+  $('#run-due-wakes').hidden = enabled;
+  $('#wake-controls .control-note').textContent = enabled
+    ? 'Queue participants, then step or start a bounded run.'
+    : 'No background model calls. Each turn runs only when you choose.';
   if (!enabled) return;
   const budget = Number(simulation.model_call_budget);
   const used = Number(simulation.model_calls_used || 0);
@@ -735,7 +738,7 @@ function setupWorldControls() {
     const status = $('#wake-step-status');
     try {
       const result = await request('/api/scheduler/queue-demo', { method: 'POST', body: JSON.stringify({}) });
-      status.textContent = `Queued ${result.queued.length} persisted participant wakes. Run due wakes to spend model calls.`;
+      status.textContent = `Queued ${result.queued.length} participant wakes. ${currentState?.simulation ? 'Step or start a bounded run.' : 'Run due wakes to spend model calls.'}`;
       await refresh();
     } catch (error) { status.textContent = error.message; }
   });
