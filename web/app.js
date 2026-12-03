@@ -657,24 +657,21 @@ async function submitTurn(event) {
         }),
       });
       pendingMessages.delete(author);
-      acknowledgeSubmission();
-      if (generation !== viewerGeneration) return;
-      reply.textContent = `Message persisted · ${result.wake?.state || 'cognition wake scheduled'}${result.conversation_id ? `\nConversation ${result.conversation_id}` : ''}`;
-      recordEffect(selectedId(), 'MESSAGE SENT', 'action');
+      result = result.turn;
     } else {
       result = await request('/api/agent-turn', {
         method: 'POST',
         body: JSON.stringify({ agent_id: selectedId(), input: input.value, idempotency_key: makeIdempotencyKey('ui-turn') }),
       });
-      acknowledgeSubmission();
-      if (generation !== viewerGeneration) return;
-      const outcome = result.accepted ? `World action: ${result.outcome}` : `No action accepted: ${result.outcome}`;
-      reply.textContent = `${result.speech || 'The agent returned no speech.'}\n\n${outcome}`;
-      if (result.speech) speechTracks.set(selectedId(), { text: result.speech, started: performance.now() });
-      const action = result.proposed_action || result.action_event?.action || {};
-      const kind = String(action.type || '').toUpperCase();
-      recordEffect(selectedId(), result.accepted ? (kind === 'TAKE' ? 'PICKED UP ✦' : kind === 'MOVE' ? 'MOVED' : 'ACTION') : 'ACTION REJECTED', kind === 'TAKE' ? 'item' : 'action');
     }
+    acknowledgeSubmission();
+    if (generation !== viewerGeneration) return;
+    const outcome = result.accepted ? `World action: ${result.outcome}` : `No action accepted: ${result.outcome}`;
+    reply.textContent = `${result.speech || 'The agent returned no speech.'}\n\n${outcome}`;
+    if (result.speech) speechTracks.set(selectedId(), { text: result.speech, started: performance.now() });
+    const action = result.proposed_action || result.action_event?.action || {};
+    const kind = String(action.type || '').toUpperCase();
+    recordEffect(selectedId(), result.accepted ? (kind === 'TAKE' ? 'PICKED UP ✦' : kind === 'MOVE' ? 'MOVED' : 'ACTION') : 'ACTION REJECTED', kind === 'TAKE' ? 'item' : 'action');
     reply.hidden = false;
     if (result.state) renderState(result.state);
     else await refresh();
