@@ -121,6 +121,7 @@ class AgentRuntime:
             manifest["rest_bounds"] = rest_bounds
             manifest["compute"] = compute
             manifest["wake_purpose"] = wake_purpose
+            manifest["wake_priority"] = compute["priority"] if wake_purpose.startswith("DAEMON:") else 40
             if policy:
                 manifest["routine_revision"] = policy["revision"]
                 manifest["default_wake_minutes"] = policy["wake_minutes"]
@@ -238,7 +239,7 @@ class AgentRuntime:
         wake = self.scheduler.propose_dynamic_wake(
             owner_id=agent_id,
             purpose=manifest.get("wake_purpose", "COGNITION_WAKE"),
-            priority=manifest.get("compute", {}).get("priority", 40),
+            priority=manifest.get("wake_priority", manifest.get("compute", {}).get("priority", 40)),
             now=datetime.fromisoformat(turn_event["created_at"] if "rest_bounds" in manifest else checkpoint["started_at"]),
             proposed_after=timedelta(seconds=max(minimum,min(maximum,seconds))),
             minimum=timedelta(seconds=minimum),

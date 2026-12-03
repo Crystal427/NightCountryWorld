@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from nightcountry_core.allocation import allocation
@@ -156,6 +157,16 @@ class ResidentLoopTests(unittest.TestCase):
         self.assertNotIn(
             "private thought", json.dumps(self.world.engine.world_state("mara"))
         )
+
+    def test_manual_demo_precedes_overdue_core_followup(self):
+        runtime = self.world.runtime
+        runtime.run_turn(agent_id="rhea", user_input="Wait")
+        demos = {job["schedule_id"] for job in runtime.queue_demo_wakes()}
+        claimed = self.world.scheduler.claim_due(
+            worker_id="manual", now=datetime.now(timezone.utc) + timedelta(hours=1),
+            lease_for=timedelta(minutes=5), limit=2,
+        )
+        self.assertEqual(demos, {job.schedule_id for job in claimed})
 
     def test_daemon_runs_past_twenty_pause_resume_stop_and_legacy_isolation(self):
         sim, engine = self.world.simulation, self.world.engine
