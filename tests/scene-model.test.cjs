@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseMapRows, visibleAgents, worldEntities } = require('../web/scene-model.js');
+const { parseMapRows, visibleAgents, worldEntities, visibleContents } = require('../web/scene-model.js');
 
 test('parse only the framed ASP map; do not fabricate terrain for missing observations', () => {
   const ascii = '[MAP]\n+----+\n|####|\n|#@.#|\n+----+\n\n[ENTITIES]\nA01|entity_id=rhea|';
@@ -31,4 +31,13 @@ test('legacy views use only observed agents and never guess an absent viewer', (
   ]};
   assert.deepEqual(visibleAgents(state).map(a => [a.agent_id,a.x,a.y]), [['mara',2,3]]);
   assert.deepEqual(worldEntities(null), []);
+});
+
+test('open containers expose only observed contents, not loose items on the same tile', () => {
+  const chest = {entity_id:'chest', kind:'CONTAINER', state:{open:true}, x:5, y:2};
+  const map = {entity_id:'map', kind:'ITEM', x:5, y:2};
+  const loose = {...map, entity_id:'mug'};
+  const state = {entities:[chest,map,loose], ascii:'*01|entity_id=map|kind=ITEM|state=inside a nearby container|visible=true'};
+  assert.deepEqual(visibleContents(chest, state), [map]);
+  assert.deepEqual(visibleContents({...chest, state:{open:false}}, state), []);
 });

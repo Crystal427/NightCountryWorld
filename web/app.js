@@ -485,7 +485,7 @@ function selectEntityAt(clientX, clientY) {
   const screenY = clientY - rect.top;
   const worldX = (screenX - rect.width / 2) / camera.zoom + camera.x;
   const worldY = (screenY - rect.height / 2) / camera.zoom + camera.y;
-  const entity = [...worldEntities(currentState)].filter(item => item.kind !== 'ITEM' || !isContained(item)).sort((a,b) => Number(b.kind === 'AGENT') - Number(a.kind === 'AGENT')).find((item) =>
+  const entity = [...worldEntities(currentState)].filter(item => item.kind !== 'ITEM' || !isContained(item, currentState)).sort((a,b) => Number(b.kind === 'AGENT') - Number(a.kind === 'AGENT')).find((item) =>
     Math.abs((item.x + .5) * TILE - worldX) < TILE * .45 && Math.abs((item.y + .5) * TILE - worldY) < TILE * .48,
   );
   if (!entity) return;
@@ -495,7 +495,8 @@ function selectEntityAt(clientX, clientY) {
     switchViewer();
   } else {
     const label = entity.name || entity.entity_id;
-    showToast(`${label}${entity.description ? ` · ${entity.description}` : ''}`);
+    const items = visibleContents(entity, currentState).map(item => `${item.name || item.entity_id} ×${item.quantity ?? 1}`);
+    showToast([label, entity.description, items.length ? `Inside: ${items.join(', ')}` : ''].filter(Boolean).join(' · '));
     if (entity.kind === 'ITEM') recordEffect(entity.entity_id, 'ITEM NEARBY', 'item');
   }
 }

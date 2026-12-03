@@ -150,17 +150,11 @@ function drawWorld(ctx, timestamp) {
     else if (entity.kind === 'PORTAL') drawPortal(ctx, entity, position, timestamp);
     else if (entity.kind === 'CONTAINER') drawChest(ctx, entity, position, timestamp);
     else if (entity.kind === 'ITEM') {
-      if (!isContained(entity)) drawItem(ctx, entity, position, timestamp);
+      if (!isContained(entity, currentState)) drawItem(ctx, entity, position, timestamp);
     }
     else drawProp(ctx, entity, position);
   }
   drawMapLabel(ctx, width, height);
-}
-
-function isContained(entity) {
-  if (entity.container_id || entity.state?.container_id) return true;
-  const line = String(currentState?.ascii || '').split('\n').find((row) => row.includes(`entity_id=${entity.entity_id}|`));
-  return Boolean(line?.includes('state=inside a nearby container'));
 }
 
 function drawGroundDetails(ctx, width, height, timestamp) {

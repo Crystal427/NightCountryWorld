@@ -52,4 +52,19 @@ function worldEntities(state) {
 }
 
 
-if (typeof module !== "undefined") module.exports = { parseMapRows, visibleAgents, worldEntities };
+function isContained(entity, state) {
+  if (entity.container_id || entity.state?.container_id) return true;
+  const line = String(state?.ascii || '').split('\n').find(row => row.includes(`|entity_id=${entity.entity_id}|`));
+  return Boolean(line?.includes('|state=inside a nearby container|'));
+}
+
+function visibleContents(container, state) {
+  if (container.kind !== 'CONTAINER' || !container.state?.open) return [];
+  return (state?.entities || []).filter(item => {
+    if (item.kind !== 'ITEM' || !isContained(item, state)) return false;
+    const parent = item.container_id || item.state?.container_id;
+    return parent ? parent === container.entity_id : item.x === container.x && item.y === container.y;
+  });
+}
+
+if (typeof module !== "undefined") module.exports = { parseMapRows, visibleAgents, worldEntities, visibleContents };
