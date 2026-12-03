@@ -259,6 +259,9 @@ class ControlTests(ControlFixture):
         with self.assertRaises(HTTPError):
             self.transition(p, "rollback")
         self.transition(newer, "rollback")
+        predecessor = self.api("evolution/"+p, token=self.rhea)
+        self.assertEqual(1,predecessor["canary_rev"])
+        self.assertEqual(3,predecessor["last_active_rev"])
         self.assertEqual("observant", self.api("policy", token=self.rhea)["style"])
         self.assertEqual("ROLLED_BACK", self.transition(p, "rollback")["status"])
         self.assertEqual("balanced", self.api("policy", token=self.rhea)["style"])

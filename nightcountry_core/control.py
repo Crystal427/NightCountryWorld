@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS control_sources(id TEXT PRIMARY KEY,owner TEXT NOT NU
 CREATE TABLE IF NOT EXISTS control_artifacts(id TEXT PRIMARY KEY,owner TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS control_policies(subject TEXT PRIMARY KEY,rev INTEGER NOT NULL,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS control_proposals(id TEXT PRIMARY KEY,subject TEXT NOT NULL,base_rev INTEGER NOT NULL,
- prior TEXT NOT NULL,candidate TEXT NOT NULL,status TEXT NOT NULL,report TEXT NOT NULL,canary_rev INTEGER,deadline REAL);
+ prior TEXT NOT NULL,candidate TEXT NOT NULL,status TEXT NOT NULL,report TEXT NOT NULL,canary_rev INTEGER,deadline REAL,last_active_rev INTEGER);
 CREATE TABLE IF NOT EXISTS control_samples(proposal TEXT,event TEXT,accepted INTEGER,PRIMARY KEY(proposal,event));
 CREATE TABLE IF NOT EXISTS control_flags(name TEXT PRIMARY KEY,value INTEGER NOT NULL);
 """
@@ -81,6 +81,11 @@ class ControlStore:
         )
         with self.db() as db:
             db.executescript(SCHEMA)
+            if "last_active_rev" not in {r["name"] for r in db.execute("PRAGMA table_info(control_proposals)")}:
+                db.execute("ALTER TABLE control_proposals ADD COLUMN last_active_rev INTEGER")
+                # Canary apply always created base_rev+1. Older releases reused
+                # canary_rev for subsequent restorations; preserve both values.
+                db.execute("UPDATE control_proposals SET last_active_rev=canary_rev,canary_rev=base_rev+1 WHERE canary_rev IS NOT NULL")
             # One server per world. Do not repeat an external operation whose result
             # was lost when the previous process stopped.
             for row in db.execute(

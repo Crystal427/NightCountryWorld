@@ -49,14 +49,14 @@ class Evolution:
 
     def _rollback(self, db, p, who, cause):
         rev, _ = self._policy(db, p["subject"])
-        check(rev == p["canary_rev"], "a newer revision superseded this candidate", 409)
+        check(rev == p["last_active_rev"], "a newer revision superseded this candidate", 409)
         self._write(db, p["subject"], rev + 1, json.loads(p["prior"]))
         # The restored value has a fresh live revision. Reattach rollback
         # authority to the exact promoted predecessor, not to any older
         # candidate that happened to propose the same value.
         db.execute(
-            """UPDATE control_proposals SET canary_rev=?
-               WHERE subject=? AND status='PROMOTED' AND canary_rev=?""",
+            """UPDATE control_proposals SET last_active_rev=?
+               WHERE subject=? AND status='PROMOTED' AND last_active_rev=?""",
             (rev + 1, p["subject"], p["base_rev"]),
         )
         db.execute(
@@ -110,7 +110,8 @@ class Evolution:
             with self.store.db(write=True) as db:
                 authorize(db)
                 db.execute(
-                    "INSERT INTO control_proposals VALUES (?,?,?,?,?,'PROPOSED','{}',NULL,NULL)",
+                    """INSERT INTO control_proposals(id,subject,base_rev,prior,candidate,status,report)
+                       VALUES (?,?,?,?,?,'PROPOSED','{}')""",
                     (ident, subject, base["revision"], encoded(before), encoded(data)),
                 )
                 self.store.audit(db, subject, "evolution.proposed", "OK", ident)
@@ -235,8 +236,8 @@ class Evolution:
                 )
                 self._write(db, p["subject"], rev + 1, json.loads(p["candidate"]))
                 db.execute(
-                    "UPDATE control_proposals SET canary_rev=?,deadline=? WHERE id=?",
-                    (rev + 1, self.store.clock() + 86400, ident),
+                    "UPDATE control_proposals SET canary_rev=?,last_active_rev=?,deadline=? WHERE id=?",
+                    (rev + 1, rev + 1, self.store.clock() + 86400, ident),
                 )
                 status = "CANARY"
             elif op == "promote":
