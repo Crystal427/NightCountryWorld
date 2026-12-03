@@ -1,0 +1,466 @@
+{
+  "sources": [
+    {
+      "source_id": "seed:keisuke:bridge",
+      "world_id": "night-country",
+      "owner_agent_id": "keisuke",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L4844–4916",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "桥上的圈对我只是记号，杰克却认出了父亲的笔迹。我带了一路的东西，这才到了真正需要它的人手里。"
+    },
+    {
+      "source_id": "seed:nido:witch",
+      "world_id": "night-country",
+      "owner_agent_id": "nido",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L5328–5366",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "在伯西亚听到金色海原不存在，我竟然先松了口气。后来知道这并不是判决；我还是想继续走。"
+    },
+    {
+      "source_id": "seed:keisuke:1",
+      "world_id": "night-country",
+      "owner_agent_id": "keisuke",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L1794–1822",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "她愿意拿自己的零件和修车费换旅行经验；我们起初并不是因为会说漂亮话才成了伙伴。"
+    },
+    {
+      "source_id": "seed:keisuke:2",
+      "world_id": "night-country",
+      "owner_agent_id": "keisuke",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L8426–8454",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "昨晚蒙提让我看了带锁的盒子，说它能让他继续过日子。我没见过里面的东西。"
+    },
+    {
+      "source_id": "seed:nido:1",
+      "world_id": "night-country",
+      "owner_agent_id": "nido",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L5518–5618",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "惠介能辨认画上的文字。我不知道那片金色的海究竟在哪里，还是选择去找。"
+    },
+    {
+      "source_id": "seed:nido:2",
+      "world_id": "night-country",
+      "owner_agent_id": "nido",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L8582–8622",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "芳歌讲了孩子送灯花给圣女的故事；再听一遍，我还是想把这个祭典办起来。"
+    },
+    {
+      "source_id": "seed:charlotte:1",
+      "world_id": "night-country",
+      "owner_agent_id": "charlotte",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L7804–7832;L7868–7904",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "惠介请我送收据、去剧场，以晚饭和意外的见闻付酬。我确实看到了波拉跳舞。"
+    },
+    {
+      "source_id": "seed:charlotte:2",
+      "world_id": "night-country",
+      "owner_agent_id": "charlotte",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L10426–10452;L10470–10490",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "小时候父亲给我做过木剑；我把老鼠骑士的故事听了又听，那本旧书没有给我结尾。"
+    },
+    {
+      "source_id": "seed:fanga:1",
+      "world_id": "night-country",
+      "owner_agent_id": "fanga",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L7140–7198",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "妮朵的靴子太大，但皮料和工法都好。我宁愿垫合脚些，也不拆掉原来的鞋。"
+    },
+    {
+      "source_id": "seed:fanga:2",
+      "world_id": "night-country",
+      "owner_agent_id": "fanga",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L9994–10038",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "那孩子说想当舞者时，我没能站出来保护她。这些年我不知道怎么以母亲的身份面对她。"
+    },
+    {
+      "source_id": "seed:pola:1",
+      "world_id": "night-country",
+      "owner_agent_id": "pola",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L7462–7518;L7520–7564",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "昨天有个旅行少年进来当观众。我真想让他也听听吉儿的歌，可她没有答应。"
+    },
+    {
+      "source_id": "seed:pola:2",
+      "world_id": "night-country",
+      "owner_agent_id": "pola",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L9232–9246;L9324–9350",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "小时候曾偷偷看舞。告诉家人自己的愿望后离开了家，我还没有勇气回去。"
+    },
+    {
+      "source_id": "seed:jill:1",
+      "world_id": "night-country",
+      "owner_agent_id": "jill",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L7520–7564",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "波拉带我见过旅行者，但我没有答应在他面前唱。"
+    },
+    {
+      "source_id": "seed:jill:2",
+      "world_id": "night-country",
+      "owner_agent_id": "jill",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L9676–9784",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "过去只敢在家人面前或独处时唱。歌里会带上我不能随意控制的力量；这不是能让别人改变心意的术。"
+    },
+    {
+      "source_id": "seed:monti:1",
+      "world_id": "night-country",
+      "owner_agent_id": "monti",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L8414–8454",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "那个异世界少年昨晚问过人生还有什么意义；我只把锁盒拿给他看，没有打开。"
+    },
+    {
+      "source_id": "seed:monti:2",
+      "world_id": "night-country",
+      "owner_agent_id": "monti",
+      "source_type": "AUTHORED_BACKSTORY",
+      "source_ref": "2965.txt:L11164–11188",
+      "perspective": "FIRST_PERSON",
+      "visibility": "OWNER",
+      "content": "女儿还在时我们一起编过故事。我未能如期把书写完；有一页很久没有落笔。"
+    }
+  ],
+  "items": [
+    {
+      "memory_id": "keisuke:episode:bridge",
+      "owner_agent_id": "keisuke",
+      "layer": "EPISODIC",
+      "source_id": "seed:keisuke:bridge",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "在大桥上交还地图的时候，杰克管我叫行商人。不是价钱合适才有交易，是有个人正需要我带来的东西。"
+    },
+    {
+      "memory_id": "nido:episode:witch",
+      "owner_agent_id": "nido",
+      "layer": "EPISODIC",
+      "source_id": "seed:nido:witch",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "我记得自己既害怕占卜的答案，又想让她替我决定。现在我宁可自己去看。"
+    },
+    {
+      "memory_id": "keisuke:episode:1",
+      "owner_agent_id": "keisuke",
+      "layer": "EPISODIC",
+      "source_id": "seed:keisuke:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "她愿意拿自己的零件和修车费换旅行经验；我们起初并不是因为会说漂亮话才成了伙伴。"
+    },
+    {
+      "memory_id": "keisuke:episode:2",
+      "owner_agent_id": "keisuke",
+      "layer": "EPISODIC",
+      "source_id": "seed:keisuke:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "昨晚蒙提让我看了带锁的盒子，说它能让他继续过日子。我没见过里面的东西。"
+    },
+    {
+      "memory_id": "keisuke:durable",
+      "owner_agent_id": "keisuke",
+      "layer": "DURABLE",
+      "source_id": "seed:keisuke:1",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "看不懂标签就请妮朵帮忙。同行不是还清一笔钱就必须结束的债。"
+    },
+    {
+      "memory_id": "keisuke:reflection",
+      "owner_agent_id": "keisuke",
+      "layer": "REFLECTION",
+      "source_id": "seed:keisuke:2",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "也许不用先知道明天会怎样，今天也能替谁做点事。"
+    },
+    {
+      "memory_id": "nido:episode:1",
+      "owner_agent_id": "nido",
+      "layer": "EPISODIC",
+      "source_id": "seed:nido:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "惠介能辨认画上的文字。我不知道那片金色的海究竟在哪里，还是选择去找。"
+    },
+    {
+      "memory_id": "nido:episode:2",
+      "owner_agent_id": "nido",
+      "layer": "EPISODIC",
+      "source_id": "seed:nido:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "芳歌讲了孩子送灯花给圣女的故事；再听一遍，我还是想把这个祭典办起来。"
+    },
+    {
+      "memory_id": "nido:durable",
+      "owner_agent_id": "nido",
+      "layer": "DURABLE",
+      "source_id": "seed:nido:1",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "母亲留下的画册和我自己画的画不是同一份证据。地点要看过才敢认。"
+    },
+    {
+      "memory_id": "nido:reflection",
+      "owner_agent_id": "nido",
+      "layer": "REFLECTION",
+      "source_id": "seed:nido:2",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "只要认真请人，也许人少仍能办成；邀请是邀请，不是要对方答应。"
+    },
+    {
+      "memory_id": "charlotte:episode:1",
+      "owner_agent_id": "charlotte",
+      "layer": "EPISODIC",
+      "source_id": "seed:charlotte:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "惠介请我送收据、去剧场，以晚饭和意外的见闻付酬。我确实看到了波拉跳舞。"
+    },
+    {
+      "memory_id": "charlotte:episode:2",
+      "owner_agent_id": "charlotte",
+      "layer": "EPISODIC",
+      "source_id": "seed:charlotte:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "小时候父亲给我做过木剑；我把老鼠骑士的故事听了又听，那本旧书没有给我结尾。"
+    },
+    {
+      "memory_id": "charlotte:durable",
+      "owner_agent_id": "charlotte",
+      "layer": "DURABLE",
+      "source_id": "seed:charlotte:1",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "不是每个委托都得送贵重物。路上遇到的人也可能就是报酬。"
+    },
+    {
+      "memory_id": "charlotte:reflection",
+      "owner_agent_id": "charlotte",
+      "layer": "REFLECTION",
+      "source_id": "seed:charlotte:2",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "我在找骑士的结局，也许也在借他的旅程问我自己的来处。"
+    },
+    {
+      "memory_id": "fanga:episode:1",
+      "owner_agent_id": "fanga",
+      "layer": "EPISODIC",
+      "source_id": "seed:fanga:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "妮朵的靴子太大，但皮料和工法都好。我宁愿垫合脚些，也不拆掉原来的鞋。"
+    },
+    {
+      "memory_id": "fanga:episode:2",
+      "owner_agent_id": "fanga",
+      "layer": "EPISODIC",
+      "source_id": "seed:fanga:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "那孩子说想当舞者时，我没能站出来保护她。这些年我不知道怎么以母亲的身份面对她。"
+    },
+    {
+      "memory_id": "fanga:durable",
+      "owner_agent_id": "fanga",
+      "layer": "DURABLE",
+      "source_id": "seed:fanga:1",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "手艺是留出脚还能长大的余地；报酬也可以是替我去看一个老朋友。"
+    },
+    {
+      "memory_id": "fanga:reflection",
+      "owner_agent_id": "fanga",
+      "layer": "REFLECTION",
+      "source_id": "seed:fanga:2",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "我怕所谓见一面，最后变成要孩子宽恕我；我可以先不要求她说什么。"
+    },
+    {
+      "memory_id": "pola:episode:1",
+      "owner_agent_id": "pola",
+      "layer": "EPISODIC",
+      "source_id": "seed:pola:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "昨天有个旅行少年进来当观众。我真想让他也听听吉儿的歌，可她没有答应。"
+    },
+    {
+      "memory_id": "pola:episode:2",
+      "owner_agent_id": "pola",
+      "layer": "EPISODIC",
+      "source_id": "seed:pola:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "小时候曾偷偷看舞。告诉家人自己的愿望后离开了家，我还没有勇气回去。"
+    },
+    {
+      "memory_id": "pola:durable",
+      "owner_agent_id": "pola",
+      "layer": "DURABLE",
+      "source_id": "seed:pola:1",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "愿意看的一个人也是观众。台前的我不能替侧幕里的人答话。"
+    },
+    {
+      "memory_id": "pola:reflection",
+      "owner_agent_id": "pola",
+      "layer": "REFLECTION",
+      "source_id": "seed:pola:2",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "我担心母亲会否认我；那是我想象的回答，不是她已经说出口的话。"
+    },
+    {
+      "memory_id": "jill:episode:1",
+      "owner_agent_id": "jill",
+      "layer": "EPISODIC",
+      "source_id": "seed:jill:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "波拉带我见过旅行者，但我没有答应在他面前唱。"
+    },
+    {
+      "memory_id": "jill:episode:2",
+      "owner_agent_id": "jill",
+      "layer": "EPISODIC",
+      "source_id": "seed:jill:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "过去只敢在家人面前或独处时唱。歌里会带上我不能随意控制的力量；这不是能让别人改变心意的术。"
+    },
+    {
+      "memory_id": "jill:durable",
+      "owner_agent_id": "jill",
+      "layer": "DURABLE",
+      "source_id": "seed:jill:2",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "我有保守家族来历的责任。听众愿不愿意，不可代他们回答。"
+    },
+    {
+      "memory_id": "jill:reflection",
+      "owner_agent_id": "jill",
+      "layer": "REFLECTION",
+      "source_id": "seed:jill:1",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "波拉愿意听，也许有一天我能自己走出侧幕。"
+    },
+    {
+      "memory_id": "monti:episode:1",
+      "owner_agent_id": "monti",
+      "layer": "EPISODIC",
+      "source_id": "seed:monti:1",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "那个异世界少年昨晚问过人生还有什么意义；我只把锁盒拿给他看，没有打开。"
+    },
+    {
+      "memory_id": "monti:episode:2",
+      "owner_agent_id": "monti",
+      "layer": "EPISODIC",
+      "source_id": "seed:monti:2",
+      "source_event_seq": null,
+      "trust_class": "SEED_BACKSTORY",
+      "visibility": "OWNER",
+      "text": "女儿还在时我们一起编过故事。我未能如期把书写完；有一页很久没有落笔。"
+    },
+    {
+      "memory_id": "monti:durable",
+      "owner_agent_id": "monti",
+      "layer": "DURABLE",
+      "source_id": "seed:monti:2",
+      "source_event_seq": null,
+      "trust_class": "PERSONAL_NOTE",
+      "visibility": "OWNER",
+      "text": "有些纸只对极少数人有意义；保留不讲的权利。"
+    },
+    {
+      "memory_id": "monti:reflection",
+      "owner_agent_id": "monti",
+      "layer": "REFLECTION",
+      "source_id": "seed:monti:1",
+      "source_event_seq": null,
+      "trust_class": "SUBJECTIVE_BELIEF",
+      "visibility": "OWNER",
+      "text": "一个人也许不需要知道灾变的原因，就能找到再起床一天的理由。"
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "format_version": 1,
+  "pack_id": "lanternflower-eve",
+  "world_id": "night-country",
+  "name": "灯花还未升起",
+  "root_place_id": "square",
+  "opening": {
+    "source": "第二卷第三幕 L8530–8624",
+    "moment": "圣堂的四人刚听完灯花祭的来历，尚未发出第一份邀请。",
+    "default_viewer": "keisuke",
+    "simulation_status": "PAUSED",
+    "model_call_budget": 0
+  },
+  "orientation": "NORTH_UP",
+  "tile_size_px": 32,
+  "tileset": {
+    "#": {
+      "terrain": "#",
+      "tile": "stone_wall"
+    },
+    "b": {
+      "terrain": "#",
+      "tile": "bookcase"
+    },
+    "r": {
+      "terrain": "#",
+      "tile": "tiled_roof"
+    },
+    "T": {
+      "terrain": "#",
+      "tile": "tree_canopy"
+    },
+    "~": {
+      "terrain": "#",
+      "tile": "lake_water"
+    },
+    ".": {
+      "terrain": ".",
+      "tile": "stone_floor"
+    },
+    ":": {
+      "terrain": ".",
+      "tile": "cobblestone"
+    },
+    "g": {
+      "terrain": ".",
+      "tile": "grass"
+    },
+    "=": {
+      "terrain": ".",
+      "tile": "wood_plank"
+    },
+    "s": {
+      "terrain": ".",
+      "tile": "stage_board"
+    }
+  },
+  "places": [
+    {
+      "place_id": "square",
+      "name": "圣堂前广场",
+      "parent_place_id": null,
+      "description": "坡顶是圣堂，坡下通往鞋铺；广场还没有长桌与庆典人声。",
+      "width": 15,
+      "height": 9,
+      "tile_rows": [
+        "TTTrrrrrrrrrTTT",
+        "Tgggggg:ggggggT",
+        "Tggggg:::gggggT",
+        "Tgg:::::::::ggT",
+        "Tgg:::::::::ggT",
+        "Tgg:::::::::ggT",
+        "Tggggg:::gggggT",
+        "Tgggggg:ggggggT",
+        "TTTTTTTTTTTTTTT"
+      ]
+    },
+    {
+      "place_id": "chapel",
+      "name": "红光圣女圣堂",
+      "parent_place_id": "square",
+      "description": "日光落在圣女像上。侧廊通书库和客房。",
+      "width": 13,
+      "height": 9,
+      "tile_rows": [
+        "#############",
+        "#...........#",
+        "#...........#",
+        "#..##...##..#",
+        "#...........#",
+        "#..##...##..#",
+        "#...........#",
+        "#...........#",
+        "#############"
+      ]
+    },
+    {
+      "place_id": "library",
+      "name": "圣堂书库",
+      "parent_place_id": "chapel",
+      "description": "架上是地方留下的书。入口的亮光在书桌边缘停住。",
+      "width": 13,
+      "height": 7,
+      "tile_rows": [
+        "#############",
+        "#...........#",
+        "#.bbb.bbbb..#",
+        "#...........#",
+        "#.bbb.bbbb..#",
+        "#...........#",
+        "#############"
+      ]
+    },
+    {
+      "place_id": "guestroom",
+      "name": "圣堂客房",
+      "parent_place_id": "chapel",
+      "description": "给来访者落脚的房间，行囊还没有收起。",
+      "width": 11,
+      "height": 6,
+      "tile_rows": [
+        "###########",
+        "#==#===#==#",
+        "#=========#",
+        "#=========#",
+        "#=========#",
+        "###########"
+      ]
+    },
+    {
+      "place_id": "workshop",
+      "name": "芳歌鞋铺与工房",
+      "parent_place_id": "square",
+      "description": "前店陈列着高跟鞋，里面有木楦、皮革和两张旧工作台。",
+      "width": 13,
+      "height": 7,
+      "tile_rows": [
+        "#############",
+        "#=====#=====#",
+        "#=====#=====#",
+        "#===========#",
+        "#=====#=====#",
+        "#=====#=====#",
+        "#############"
+      ]
+    },
+    {
+      "place_id": "street",
+      "name": "梅尔香街",
+      "parent_place_id": "square",
+      "description": "昔日的娱乐街仍铺着石板路，穿过街区便是通往湖边别墅的土路。",
+      "width": 15,
+      "height": 8,
+      "tile_rows": [
+        "TTrrrrTrrrrTTTT",
+        "Tgg:ggggggg:ggT",
+        "Tgg:ggggggg:ggT",
+        "T:::::::::::::T",
+        "T:::::::::::::T",
+        "Tgggg:ggggggggT",
+        "Tgggg:ggggggggT",
+        "TTrrrrrrrTTTTTT"
+      ]
+    },
+    {
+      "place_id": "theater",
+      "name": "梅尔香剧场",
+      "parent_place_id": "street",
+      "description": "舞台板磨得发亮；侧翼是演出者暂时离开观众视线的地方。",
+      "width": 13,
+      "height": 8,
+      "tile_rows": [
+        "#############",
+        "#sssssssssss#",
+        "#sssssssssss#",
+        "#===========#",
+        "#=##==#==##=#",
+        "#===========#",
+        "#===========#",
+        "#############"
+      ]
+    },
+    {
+      "place_id": "store",
+      "name": "街尾储藏库",
+      "parent_place_id": "street",
+      "description": "旧日避难者留下储粮，门后有保存食物的木箱。",
+      "width": 11,
+      "height": 6,
+      "tile_rows": [
+        "###########",
+        "#=========#",
+        "#==##==#==#",
+        "#=========#",
+        "#=========#",
+        "###########"
+      ]
+    },
+    {
+      "place_id": "lakeside",
+      "name": "别墅前坡与湖畔",
+      "parent_place_id": "street",
+      "description": "林道通向蓝顶木屋，屋后斜坡有花，阶梯下方就是系舟的木码头。",
+      "width": 15,
+      "height": 8,
+      "tile_rows": [
+        "TTTrrrrrTTTTTTT",
+        "Tgggggg:ggggggT",
+        "Tgggggg:ggggggT",
+        "T:::::::::ggggT",
+        "Tgggggg:::ggggT",
+        "~~~~~~~===~~~~~",
+        "~~~~~~~===~~~~~",
+        "~~~~~~~~~~~~~~~"
+      ]
+    },
+    {
+      "place_id": "cottage",
+      "name": "蒙提的蓝顶小屋",
+      "parent_place_id": "lakeside",
+      "description": "客厅看得见湖光；客人得等主人招呼才好落座。",
+      "width": 11,
+      "height": 7,
+      "tile_rows": [
+        "###########",
+        "#=========#",
+        "#==##=====#",
+        "#=========#",
+        "#=========#",
+        "#=========#",
+        "###########"
+      ]
+    }
+  ],
+  "portals": [
+    {
+      "portal_id": "square_to_chapel",
+      "from_place_id": "square",
+      "x": 7,
+      "y": 1,
+      "to_place_id": "chapel",
+      "destination_x": 6,
+      "destination_y": 7,
+      "is_open": true
+    },
+    {
+      "portal_id": "chapel_to_square",
+      "from_place_id": "chapel",
+      "x": 6,
+      "y": 7,
+      "to_place_id": "square",
+      "destination_x": 7,
+      "destination_y": 1,
+      "is_open": true
+    },
+    {
+      "portal_id": "square_to_workshop",
+      "from_place_id": "square",
+      "x": 2,
+      "y": 4,
+      "to_place_id": "workshop",
+      "destination_x": 1,
+      "destination_y": 3,
+      "is_open": true
+    },
+    {
+      "portal_id": "workshop_to_square",
+      "from_place_id": "workshop",
+      "x": 1,
+      "y": 3,
+      "to_place_id": "square",
+      "destination_x": 2,
+      "destination_y": 4,
+      "is_open": true
+    },
+    {
+      "portal_id": "square_to_street",
+      "from_place_id": "square",
+      "x": 7,
+      "y": 7,
+      "to_place_id": "street",
+      "destination_x": 1,
+      "destination_y": 3,
+      "is_open": true
+    },
+    {
+      "portal_id": "street_to_square",
+      "from_place_id": "street",
+      "x": 1,
+      "y": 3,
+      "to_place_id": "square",
+      "destination_x": 7,
+      "destination_y": 7,
+      "is_open": true
+    },
+    {
+      "portal_id": "chapel_to_library",
+      "from_place_id": "chapel",
+      "x": 11,
+      "y": 2,
+      "to_place_id": "library",
+      "destination_x": 1,
+      "destination_y": 5,
+      "is_open": true
+    },
+    {
+      "portal_id": "library_to_chapel",
+      "from_place_id": "library",
+      "x": 1,
+      "y": 5,
+      "to_place_id": "chapel",
+      "destination_x": 11,
+      "destination_y": 2,
+      "is_open": true
+    },
+    {
+      "portal_id": "chapel_to_guestroom",
+      "from_place_id": "chapel",
+      "x": 1,
+      "y": 2,
+      "to_place_id": "guestroom",
+      "destination_x": 5,
+      "destination_y": 4,
+      "is_open": true
+    },
+    {
+      "portal_id": "guestroom_to_chapel",
+      "from_place_id": "guestroom",
+      "x": 5,
+      "y": 4,
+      "to_place_id": "chapel",
+      "destination_x": 1,
+      "destination_y": 2,
+      "is_open": true
+    },
+    {
+      "portal_id": "street_to_theater",
+      "from_place_id": "street",
+      "x": 3,
+      "y": 1,
+      "to_place_id": "theater",
+      "destination_x": 6,
+      "destination_y": 6,
+      "is_open": true
+    },
+    {
+      "portal_id": "theater_to_street",
+      "from_place_id": "theater",
+      "x": 6,
+      "y": 6,
+      "to_place_id": "street",
+      "destination_x": 3,
+      "destination_y": 1,
+      "is_open": true
+    },
+    {
+      "portal_id": "street_to_store",
+      "from_place_id": "street",
+      "x": 5,
+      "y": 6,
+      "to_place_id": "store",
+      "destination_x": 5,
+      "destination_y": 4,
+      "is_open": true
+    },
+    {
+      "portal_id": "store_to_street",
+      "from_place_id": "store",
+      "x": 5,
+      "y": 4,
+      "to_place_id": "street",
+      "destination_x": 5,
+      "destination_y": 6,
+      "is_open": true
+    },
+    {
+      "portal_id": "street_to_lakeside",
+      "from_place_id": "street",
+      "x": 13,
+      "y": 3,
+      "to_place_id": "lakeside",
+      "destination_x": 1,
+      "destination_y": 3,
+      "is_open": true
+    },
+    {
+      "portal_id": "lakeside_to_street",
+      "from_place_id": "lakeside",
+      "x": 1,
+      "y": 3,
+      "to_place_id": "street",
+      "destination_x": 13,
+      "destination_y": 3,
+      "is_open": true
+    },
+    {
+      "portal_id": "lakeside_to_cottage",
+      "from_place_id": "lakeside",
+      "x": 7,
+      "y": 1,
+      "to_place_id": "cottage",
+      "destination_x": 5,
+      "destination_y": 5,
+      "is_open": true
+    },
+    {
+      "portal_id": "cottage_to_lakeside",
+      "from_place_id": "cottage",
+      "x": 5,
+      "y": 5,
+      "to_place_id": "lakeside",
+      "destination_x": 7,
+      "destination_y": 1,
+      "is_open": true
+    }
+  ]
+}
