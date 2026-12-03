@@ -12,6 +12,7 @@ const speechTracks = new Map();
 const emotionTracks = new Map();
 const effects = new Map();
 const turnDrafts = new Map();
+const pendingMessages = new Map();
 
 let currentState = null;
 let mapRows = [];
@@ -624,14 +625,20 @@ async function submitTurn(event) {
   try {
     let result;
     if (messageMode) {
+      let pending = pendingMessages.get(author);
+      if (pending?.text !== submitted) {
+        pending = {text: submitted, key: makeIdempotencyKey('ui-message')};
+        pendingMessages.set(author, pending);
+      }
       result = await request(`/api/conversations/${encodeURIComponent(selectedId())}/messages`, {
         method: 'POST',
         body: JSON.stringify({
           viewer: selectedId(),
           text: input.value,
-          idempotency_key: makeIdempotencyKey('ui-message'),
+          idempotency_key: pending.key,
         }),
       });
+      pendingMessages.delete(author);
       acknowledgeSubmission();
       if (generation !== viewerGeneration) return;
       reply.textContent = `Message persisted · ${result.wake?.state || 'cognition wake scheduled'}${result.conversation_id ? `\nConversation ${result.conversation_id}` : ''}`;
