@@ -47,6 +47,10 @@ class AgentRuntimeTests(unittest.TestCase):
                 return json.loads(prompt.split("):\n",1)[1])
             observation = build()
             self.assertEqual(state["ascii"],observation["ascii"])
+            routes = json.loads(observation["ascii"].split("[LOCAL EXITS]\n")[1].splitlines()[0])
+            self.assertTrue(routes)
+            self.assertEqual({p["portal_id"]: p["to_place_id"] for p in state["portals"]
+                              if p["from_place_id"] == state["place"]["place_id"]}, routes)
             self.assertLess(len(observation["conversation"]),len(turns))
             state["ascii"] += " " * 10000
             fallback = build()
