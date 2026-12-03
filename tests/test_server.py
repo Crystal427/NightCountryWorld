@@ -21,6 +21,22 @@ class StubClient:
 
 
 class ServerTests(unittest.TestCase):
+    def test_replay_after_working_memory_rollover_keeps_newer_notes_and_long_outcome(self):
+        class Speaker(StubClient):
+            def generate_json(self, **kw):
+                return {"speech":"Hello","action":{"type":"SPEAK","text":"x"*500}}
+        self.server.runtime.client=Speaker()
+        route="conversations/rhea/messages"
+        body={"viewer":"rhea","text":"Greet the room","idempotency_key":"first"}
+        original=self.api(route,body)
+        for n in range(26):
+            self.api(route,{**body,"idempotency_key":f"later:{n}"})
+        notes=self.api("memory?viewer=rhea&layer=WORKING")
+        replay=self.api(route,body)
+        self.assertEqual(original["turn"]["outcome"],replay["turn"]["outcome"])
+        self.assertEqual(notes["items"],self.api("memory?viewer=rhea&layer=WORKING")["items"])
+        self.assertEqual(54,replay["conversation"]["messages"][-1]["sequence"])
+
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.server = create_server(
