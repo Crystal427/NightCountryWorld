@@ -50,6 +50,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const error = new Error(result.error || `Request failed (${response.status})`);
     error.status = response.status;
+    error.applicationError = typeof result.error === 'string';
     throw error;
   }
   return result;
@@ -676,8 +677,18 @@ async function submitTurn(event) {
     if (result.state) renderState(result.state);
     else await refresh();
   } catch (error) {
+    // A JSON model failure from the conversation endpoint is terminal: the
+    // user message was appended before the attempt. Do not retry that turn or
+    // leave the persisted message in the composer as an unsent draft.
+    const terminalMessage = messageMode && error.status === 503 && error.applicationError;
+    if (terminalMessage) {
+      pendingMessages.delete(author);
+      acknowledgeSubmission();
+    }
     if (generation !== viewerGeneration) return;
-    reply.textContent = error.status === 404 && messageMode
+    reply.textContent = terminalMessage
+      ? `Message saved, but no reply was produced: ${error.message} Send a new message for a new attempt.`
+      : error.status === 404 && messageMode
       ? 'Conversation messages are not enabled by this server yet. Turn off “Send a message” to run a direct agent turn.'
       : error.message;
     reply.classList.add('error');
