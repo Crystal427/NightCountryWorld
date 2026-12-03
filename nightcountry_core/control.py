@@ -81,11 +81,12 @@ class ControlStore:
         )
         with self.db() as db:
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
             if "last_active_rev" not in {r["name"] for r in db.execute("PRAGMA table_info(control_proposals)")}:
                 db.execute("ALTER TABLE control_proposals ADD COLUMN last_active_rev INTEGER")
-                # Canary apply always created base_rev+1. Older releases reused
-                # canary_rev for subsequent restorations; preserve both values.
-                db.execute("UPDATE control_proposals SET last_active_rev=canary_rev,canary_rev=base_rev+1 WHERE canary_rev IS NOT NULL")
+            # Resume even if an older process had committed only the column.
+            db.execute("""UPDATE control_proposals SET last_active_rev=canary_rev,canary_rev=base_rev+1
+                       WHERE canary_rev IS NOT NULL AND last_active_rev IS NULL""")
             # One server per world. Do not repeat an external operation whose result
             # was lost when the previous process stopped.
             for row in db.execute(

@@ -131,6 +131,16 @@ class ControlFixture(unittest.TestCase):
 
 
 class ControlTests(ControlFixture):
+    def test_restart_recovers_partial_release_revision_migration(self):
+        self.grant("evolution.propose")
+        p = self.candidate()
+        for op in ("review","approve","apply"):
+            self.transition(p,op)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE control_proposals SET last_active_rev=NULL WHERE id=?",(p,))
+        ControlStore(self.path,self.admin)
+        self.assertEqual("ROLLED_BACK",self.transition(p,"rollback")["status"])
+
     def test_multibyte_citations_cannot_exceed_artifact_byte_budget(self):
         self.enable()
         self.grant("research.synthesize","knowledge.read","public.metadata")
