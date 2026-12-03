@@ -131,6 +131,21 @@ class ControlFixture(unittest.TestCase):
 
 
 class ControlTests(ControlFixture):
+    def test_paused_wakes_survive_both_before_and_after_claim(self):
+        from nightcountry_core.runtime import CircuitPaused
+        runtime = self.server.runtime
+        runtime.queue_demo_wakes()
+        self.api("operator/circuit", {"paused": True}, self.admin)
+        with self.assertRaises(CircuitPaused):
+            runtime.run_due_wakes()
+        self.assertTrue(all(j.attempt == 0 for j in runtime.scheduler.list_jobs()))
+        with patch.object(runtime,"circuit_paused",side_effect=[False,True,True]):
+            step = runtime.run_due_wakes()
+        self.assertEqual(["PENDING","PENDING"],[j["state"] for j in step["results"]])
+        self.assertEqual(0,self.client.calls)
+        self.api("operator/circuit", {"paused": False}, self.admin)
+        self.assertEqual(["SUCCEEDED","SUCCEEDED"],[j["state"] for j in runtime.run_due_wakes()["results"]])
+
     def test_notes_are_private_immutable_artifacts_not_host_paths(self):
         self.grant("notes.write", "artifacts.read")
         args = {"name": "research.md", "text": "A private note."}

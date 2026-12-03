@@ -11,6 +11,10 @@ from .glm import GLMClient, GLMError
 from .scheduler import SQLiteScheduler, ScheduleJob
 
 
+class CircuitPaused(ActionRejected):
+    """Admission closed before a model attempt was reserved."""
+
+
 class AgentRuntime:
     """Runs one creature against an observation; the world engine stays authoritative."""
 
@@ -69,7 +73,7 @@ class AgentRuntime:
         checkpoint = self.engine.cognition_checkpoint(turn_id)
         if checkpoint is None:
             if self.circuit_paused():
-                raise ActionRejected("operator paused model calls")
+                raise CircuitPaused("operator paused model calls")
             policy = self.evolution.policy(agent_id) if self.evolution else None
             if policy and policy["revision"]:
                 system_prompt += " Routine guidance, subordinate to world rules: " + policy["hint"]
@@ -264,6 +268,8 @@ class AgentRuntime:
         return queued
 
     def run_due_wakes(self, *, limit: int = 2) -> dict[str, object]:
+        if self.circuit_paused():
+            raise CircuitPaused("operator paused model calls")
         if isinstance(limit, bool) or not 1 <= limit <= 2:
             raise ActionRejected("A manual step may run at most two due wakes.")
         worker_id = f"manual-step:{uuid4().hex}"
@@ -287,6 +293,11 @@ class AgentRuntime:
                     user_input="Your persisted wake is due. Check your current observation and take one thoughtful step.",
                     run_key=job.schedule_id,
                 )
+            except CircuitPaused:
+                released = self.scheduler.release(schedule_id=job.schedule_id, worker_id=worker_id)
+                results.append({"agent_id": job.owner_id, "schedule_id": job.schedule_id,
+                                "state": "PENDING" if released else "LEASE_LOST"})
+                continue
             except Exception as error:
                 failure_code = type(error).__name__.upper()[:80]
                 try:
