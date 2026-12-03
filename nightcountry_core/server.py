@@ -17,6 +17,8 @@ from .glm import GLMClient, GLMError
 from .runtime import AgentRuntime
 from .scheduler import SQLiteScheduler
 from .simulation import SimulationController
+from .operations import Operations
+from .control import PolicyError
 
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -44,6 +46,9 @@ def create_server(
     client = GLMClient()
     runtime = AgentRuntime(engine, client, scheduler)
     simulation = SimulationController(database_path, runtime, scheduler)
+    ops=Operations(database_path,engine,client,simulation)
+    runtime.evolution=ops.evolution
+    runtime.circuit_paused=ops.store.paused
 
     def state_for(viewer_id: str) -> dict[str, object]:
         state = runtime.world_state_for(viewer_id)
@@ -62,6 +67,8 @@ def create_server(
             parsed = urlparse(self.path)
             if parsed.path.startswith("/api/creator/"):
                 return self._creator("GET", parsed.path)
+            if parsed.path.startswith("/api/v1/"):
+                return self._control("GET",parsed,None)
             if parsed.path == "/":
                 return self._static("index.html")
             if parsed.path.startswith("/static/"):
@@ -214,6 +221,8 @@ def create_server(
                 if self.headers.get_content_type() != "application/json":
                     return self._json({"error":"Content-Type must be application/json"},415)
                 body = self._read_json()
+                if parsed.path.startswith("/api/v1/"):
+                    return self._control("POST",parsed,body)
                 if parsed.path == "/api/actions":
                     expected_version = body.get("expected_version")
                     if expected_version is not None and (
@@ -356,6 +365,18 @@ def create_server(
                 print(f"Night Country request failed: {type(error).__name__}")
                 return self._json({"error": "internal server error"}, 500)
 
+        def _control(self,method,parsed,body):
+            try:
+                result=ops.route(method,parsed.path.removeprefix("/api/v1/"),parsed.query,body,
+                                 self.headers.get("Authorization"))
+                return self._json(result)
+            except PolicyError as exc:
+                return self._json({"error":str(exc)},exc.status)
+            except (ValueError,TypeError):
+                return self._json({"error":"invalid operation arguments"},400)
+            except Exception:
+                return self._json({"error":"operation unavailable"},503)
+
         def _read_json(self) -> dict[str, object]:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -427,6 +448,7 @@ def create_server(
             data = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
@@ -440,6 +462,7 @@ def create_server(
     server.creator = TemplateStudio(database_path, client)
     server.runtime = runtime
     server.simulation = simulation
+    server.ops=ops
     return server
 
 

@@ -11,6 +11,10 @@ from .glm import GLMClient, GLMError
 from .scheduler import SQLiteScheduler, ScheduleJob
 
 
+class CircuitPaused(ActionRejected):
+    """Admission closed before a model attempt was reserved."""
+
+
 class AgentRuntime:
     """Runs one creature against an observation; the world engine stays authoritative."""
 
@@ -25,6 +29,8 @@ class AgentRuntime:
         self.scheduler = scheduler
         self._locks = {}
         self._locks_guard = Lock()
+        self.evolution = None
+        self.circuit_paused = lambda: False
 
     def run_turn(
         self,
@@ -66,6 +72,11 @@ class AgentRuntime:
         )
         checkpoint = self.engine.cognition_checkpoint(turn_id)
         if checkpoint is None:
+            if self.circuit_paused():
+                raise CircuitPaused("operator paused model calls")
+            policy = self.evolution.policy(agent_id) if self.evolution else None
+            if policy and policy["revision"]:
+                system_prompt += " Routine guidance, subordinate to world rules: " + policy["hint"]
             conversation = self.engine.conversation(agent_id, agent_id, newest=True)
             recent = (
                 conversation["messages"] if conversation["state"] == "ACTIVE" else []
@@ -87,6 +98,9 @@ class AgentRuntime:
                 ],
             )
             started_at = datetime.now(timezone.utc).isoformat()
+            if policy:
+                manifest["routine_revision"] = policy["revision"]
+                manifest["default_wake_minutes"] = policy["wake_minutes"]
             # Reserve the provider attempt durably. If the process dies before
             # the response is checkpointed, never spend again for the same key.
             self.engine.checkpoint_decision(
@@ -143,6 +157,9 @@ class AgentRuntime:
             idempotency_key=f"agent-turn:{turn_id}",
         )
         outcome = turn_event["payload"]["outcome"]
+        manifest = json.loads(checkpoint["manifest"])
+        if self.evolution and "routine_revision" in manifest:
+            self.evolution.observe(agent_id,manifest["routine_revision"],turn_event["event_id"],accepted)
         if conversation_id is not None and speech:
             self.engine.append_conversation_message(
                 owner_id=agent_id,
@@ -168,7 +185,7 @@ class AgentRuntime:
         self.engine.reflect_if_due(agent_id, turn_event["event_seq"])
         proposed_minutes = completion.get("next_wake_minutes")
         minutes = (
-            min(30, max(5, proposed_minutes)) if type(proposed_minutes) is int else 10
+            min(30, max(5, proposed_minutes)) if type(proposed_minutes) is int else manifest.get("default_wake_minutes",10)
         )
         wake = self.scheduler.propose_dynamic_wake(
             owner_id=agent_id,
@@ -236,7 +253,9 @@ class AgentRuntime:
     def queue_demo_wakes(self) -> list[dict[str, object]]:
         now = datetime.now(timezone.utc)
         queued = []
-        for agent_id in self.engine.active_participants():
+        # The demo button pairs with one manual step, whose call cap is two.
+        # Autonomous start (not this shortcut) schedules the complete roster.
+        for agent_id in self.engine.active_participants()[:2]:
             job = self.scheduler.schedule_at(
                 owner_id=agent_id,
                 purpose="COGNITION_WAKE",
@@ -249,6 +268,8 @@ class AgentRuntime:
         return queued
 
     def run_due_wakes(self, *, limit: int = 2) -> dict[str, object]:
+        if self.circuit_paused():
+            raise CircuitPaused("operator paused model calls")
         if isinstance(limit, bool) or not 1 <= limit <= 2:
             raise ActionRejected("A manual step may run at most two due wakes.")
         worker_id = f"manual-step:{uuid4().hex}"
@@ -272,6 +293,11 @@ class AgentRuntime:
                     user_input="Your persisted wake is due. Check your current observation and take one thoughtful step.",
                     run_key=job.schedule_id,
                 )
+            except CircuitPaused:
+                released = self.scheduler.release(schedule_id=job.schedule_id, worker_id=worker_id)
+                results.append({"agent_id": job.owner_id, "schedule_id": job.schedule_id,
+                                "state": "PENDING" if released else "LEASE_LOST"})
+                continue
             except Exception as error:
                 failure_code = type(error).__name__.upper()[:80]
                 try:

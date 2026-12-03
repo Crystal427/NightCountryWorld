@@ -45,9 +45,10 @@ class ServerTests(unittest.TestCase):
         engine = self.server.engine
         with engine._lock, engine._db:
             engine._db.execute("UPDATE agents SET role='OBSERVER' WHERE agent_id IN ('rhea','mara')")
-            for number in range(7):
+            for number in range(8):
                 name = f"lantern_{number}"
-                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a","PUBLIC","")
+                visibility = "HIDDEN" if number == 7 else "PUBLIC"
+                engine._insert_entity("night-country",name,"AGENT",name,"station",3,3,"a",visibility,"")
                 engine._insert_agent(name,"PARTICIPANT","A town resident.")
         self.server.runtime.client = StubClient()
         self.api("simulation/start", {"model_call_budget": 1})
@@ -57,6 +58,8 @@ class ServerTests(unittest.TestCase):
         jobs = self.server.scheduler.list_jobs()
         self.assertEqual({f"lantern_{i}" for i in range(7)},{job.owner_id for job in jobs})
         self.assertEqual(1,sum(job.state=="SUCCEEDED" for job in jobs))
+        demo = self.server.runtime.queue_demo_wakes()
+        self.assertEqual(["lantern_0","lantern_1"],[job["owner_id"] for job in demo])
 
     def test_replay_after_working_memory_rollover_keeps_newer_notes_and_long_outcome(self):
         class Speaker(StubClient):

@@ -108,6 +108,8 @@ class SimulationController:
                 )
             if not self.runtime.client.is_configured:
                 raise ValueError("model must be configured before starting simulation")
+            if self.runtime.circuit_paused():
+                raise ValueError("operator paused model calls")
             # A fresh world has no jobs. Seed only agents without an outstanding wake.
             pending = {
                 j.owner_id
@@ -208,7 +210,10 @@ class SimulationController:
                         self._db.commit()
             if claimed:
                 try:
-                    self.runtime.process_claimed_wakes(claimed, worker_id=worker_id)
+                    result=self.runtime.process_claimed_wakes(claimed, worker_id=worker_id)
+                    if any(job["state"]=="PENDING" for job in result["results"]):
+                        with self._lock, self._db:
+                            self._db.execute("UPDATE simulation_control SET model_calls_used=model_calls_used-1 WHERE singleton=1")
                 finally:
                     with self._lock:
                         self._in_flight = False

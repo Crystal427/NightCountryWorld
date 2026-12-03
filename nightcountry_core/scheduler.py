@@ -241,6 +241,15 @@ class SQLiteScheduler:
                 self._connection.rollback()
                 raise
 
+    def release(self, *, schedule_id: str, worker_id: str) -> bool:
+        """Return unstarted work to the queue without touching another worker's lease."""
+        with self._lock, self._connection:
+            return self._connection.execute(
+                """UPDATE schedule_jobs SET state='PENDING',lease_owner=NULL,lease_expires_at=NULL
+                WHERE schedule_id=? AND state='CLAIMED' AND lease_owner=?""",
+                (schedule_id, worker_id),
+            ).rowcount == 1
+
     def complete(
         self,
         *,
