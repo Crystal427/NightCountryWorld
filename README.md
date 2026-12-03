@@ -17,7 +17,7 @@ python3 -m nightcountry_core --host 127.0.0.1 --port 8000
 
 Open <http://127.0.0.1:8000>. The world demo also runs without an API key; GLM agent turns remain disabled until `GLM_API_KEY` is present in the server process environment. The key is never sent to the browser, written to the database, or included in logs. The database defaults to `data/night_country.sqlite3` and is ignored by Git; use `--db path/to/world.sqlite3` to choose another local file.
 
-The server binds to loopback by default. Keep it local; this first version does not provide user authentication or production deployment controls.
+The unauthenticated server accepts loopback binds only (`127.0.0.1`, `localhost`, or `::1`). Do not forward it publicly without an authenticating proxy.
 
 ## Try the vertical slice
 

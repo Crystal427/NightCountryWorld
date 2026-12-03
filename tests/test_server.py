@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -21,6 +22,25 @@ class StubClient:
 
 
 class ServerTests(unittest.TestCase):
+    def test_server_rejects_non_loopback_binds_before_touching_storage(self):
+        target = Path(self.temp_dir.name) / "should-not-exist.db"
+        for host in ("0.0.0.0","::","192.0.2.1","untrusted.example",""):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError,"loopback"):
+                create_server(host=host,port=0,database_path=target)
+        self.assertFalse(target.exists())
+
+    def test_sse_write_timeout_is_set_before_headers_and_closes_stream(self):
+        from nightcountry_core.server import SSE_WRITE_TIMEOUT
+        handler = self.server.RequestHandlerClass.__new__(self.server.RequestHandlerClass)
+        handler.connection = Mock()
+        def stall(*_):
+            handler.connection.settimeout.assert_called_once_with(SSE_WRITE_TIMEOUT)
+            self.assertTrue(handler.close_connection)
+            raise TimeoutError("slow reader")
+        handler.send_response = stall
+        handler._event_stream("rhea",0)
+        self.assertLess(SSE_WRITE_TIMEOUT,30)
+
     def test_start_queues_located_participants_from_custom_world(self):
         engine = self.server.engine
         with engine._lock, engine._db:

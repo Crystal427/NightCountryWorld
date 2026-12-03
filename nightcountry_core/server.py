@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import mimetypes
 import select
@@ -18,11 +19,24 @@ from .simulation import SimulationController
 
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+SSE_WRITE_TIMEOUT = 3.0
+
+
+class LoopbackIPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
 
 
 def create_server(
     *, host: str = "127.0.0.1", port: int = 8000, database_path: str | Path = "data/night_country.sqlite3"
 ) -> ThreadingHTTPServer:
+    # This API trusts a local operator. Validate before creating a database or
+    # worker and bind the validated literal, not a re-resolvable hostname.
+    try:
+        address = ipaddress.ip_address("127.0.0.1" if host == "localhost" else host)
+    except ValueError:
+        raise ValueError("host must be a loopback address or localhost") from None
+    if not address.is_loopback:
+        raise ValueError("host must be a loopback address or localhost")
     engine = WorldEngine(database_path)
     engine.seed_demo()
     scheduler = SQLiteScheduler(database_path)
@@ -366,15 +380,17 @@ def create_server(
         def _event_stream(self, viewer_id: str, cursor: int) -> None:
             if cursor < 0:
                 return self._json({"error": "after_seq must be non-negative"}, 400)
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "close")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
+            self.connection.settimeout(SSE_WRITE_TIMEOUT)
+            self.close_connection = True
             deadline = time.monotonic() + 30
             heartbeat = time.monotonic() + 10
             try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
                 while time.monotonic() < deadline:
                     readable, _, _ = select.select([self.connection], [], [], 0)
                     if readable and not self.connection.recv(1, socket.MSG_PEEK):
@@ -411,7 +427,8 @@ def create_server(
             self.end_headers()
             self.wfile.write(data)
 
-    server = ThreadingHTTPServer((host, port), Handler)
+    server_type = LoopbackIPv6Server if address.version == 6 else ThreadingHTTPServer
+    server = server_type((str(address), port), Handler)
     server.daemon_threads = True
     server.engine = engine
     server.scheduler = scheduler
